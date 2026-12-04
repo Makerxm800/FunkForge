@@ -1,6 +1,6 @@
 {
   "name": "funkforge",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "FunkForge (Beta) — a modern desktop app for browsing, installing and managing Friday Night Funkin' mods",
   "main": "electron/main.js",
   "author": "Makerxm800",
@@ -15,13 +15,14 @@
   },
   "scripts": {
     "start": "electron .",
+    "test": "node --test",
     "server": "node electron/server.js --serve-only",
     "preview": "node electron/server.js --serve-only --host 0.0.0.0 --port 8756",
     "icons": "python3 tools/make_icons.py",
-    "dist": "electron-builder",
-    "dist:win": "electron-builder --win",
-    "dist:mac": "electron-builder --mac",
-    "dist:linux": "electron-builder --linux"
+    "dist": "electron-builder --publish never",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:linux": "electron-builder --linux --publish never"
   },
   "devDependencies": {
     "electron": "^45.3.2",
@@ -41,12 +42,27 @@
       "assets/**/*",
       "package.json"
     ],
-    "publish": null,
+    "publish": {
+      "provider": "github",
+      "owner": "Makerxm800",
+      "repo": "FunkForge",
+      "releaseType": "release"
+    },
     "win": {
       "icon": "build/icon.ico",
       "target": [
-        { "target": "nsis", "arch": ["x64"] },
-        { "target": "portable", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "artifactName": "FunkForge-Beta-${version}-${arch}-${os}.${ext}"
     },
@@ -65,8 +81,20 @@
       "category": "public.app-category.utilities",
       "identity": null,
       "target": [
-        { "target": "dmg", "arch": ["x64", "arm64"] },
-        { "target": "zip", "arch": ["x64", "arm64"] }
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
       ],
       "artifactName": "FunkForge-Beta-${version}-${arch}-${os}.${ext}",
       "extendInfo": {
@@ -77,18 +105,40 @@
       "title": "FunkForge (Beta) ${version}",
       "iconSize": 110,
       "contents": [
-        { "x": 130, "y": 200 },
-        { "x": 400, "y": 200, "type": "link", "path": "/Applications" }
+        {
+          "x": 130,
+          "y": 200
+        },
+        {
+          "x": 400,
+          "y": 200,
+          "type": "link",
+          "path": "/Applications"
+        }
       ]
     },
     "linux": {
       "icon": "build/icon.png",
       "category": "Game;Utility",
       "target": [
-        { "target": "AppImage", "arch": ["x64"] },
-        { "target": "deb", "arch": ["x64"] }
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "artifactName": "FunkForge-Beta-${version}-${arch}.${ext}"
     }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "yauzl": "^3.4.0"
   }
 }

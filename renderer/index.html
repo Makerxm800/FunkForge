@@ -15,6 +15,11 @@
     <img class="tb-logo" src="/assets/logo_1024.png" alt="">
     <span class="brand-name">FunkForge</span>
     <span class="beta-pill">BETA</span>
+    <button class="update-trigger" id="updateTrigger" type="button" hidden title="Check for app updates" aria-label="Check for app updates">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5"/><path d="M4.9 16a8 8 0 0013.4 2M19.1 8A8 8 0 005.7 6L4 8"/></svg>
+      <span>Updates</span>
+      <i id="updateDot" hidden></i>
+    </button>
   </div>
   <div class="tb-drag"></div>
   <div class="tb-right" id="windowControls">
@@ -87,7 +92,7 @@
 
     <div class="sidebar-foot">
       <span class="conn" id="conn"><i></i><span>Connecting…</span></span>
-      <span class="ver" id="verLabel">v2.0.1</span>
+      <span class="ver" id="verLabel">v2.0.2</span>
     </div>
   </aside>
 
@@ -156,9 +161,14 @@
         <div class="timeline" id="historyList"></div>
       </section>
 
-      <!-- ---------- Settings (centred) ---------- -->
-      <section id="settingsView" class="view-pane" hidden>
-        <div class="settings-wrap">
+      <!-- ---------- Settings pop-up ---------- -->
+      <section id="settingsView" class="settings-overlay" hidden aria-hidden="true">
+        <div class="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+          <button class="modal-close settings-close" id="settingsClose" type="button" aria-label="Close settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+          <div class="settings-scroll">
+            <div class="settings-wrap">
           <header class="settings-hero">
             <div class="settings-hero-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -166,7 +176,7 @@
                 <path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>
               </svg>
             </div>
-            <h2>Settings</h2>
+            <h2 id="settingsTitle">Settings</h2>
             <p>Manage your library, appearance and privacy.</p>
           </header>
 
@@ -255,14 +265,37 @@
           <div class="settings-card">
             <div class="settings-card-head">
               <span class="card-head-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8.1 8.1 0 00-14.9-4L3 10"/><path d="M3 4v6h6"/><path d="M4 13a8.1 8.1 0 0014.9 4L21 14"/><path d="M21 20v-6h-6"/></svg>
+              </span>
+              <h3>Updates</h3>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <strong>App updates</strong>
+                <small id="settingsUpdateHint">Check GitHub Releases; results appear in an update pop-up.</small>
+              </div>
+              <div class="setting-control settings-update-controls">
+                <span class="settings-version" id="settingsVersion">v2.0.2</span>
+                <button class="btn" id="settingsCheckUpdates" type="button" aria-describedby="settingsUpdateHint">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5"/><path d="M4.9 16a8 8 0 0013.4 2M19.1 8A8 8 0 005.7 6L4 8"/></svg>
+                  <span>Check for updates</span>
+                </button>
+              </div>
+            </div>
+            <p class="settings-update-hint">Update details open in a pop-up. Browser previews link to downloads; the desktop app can install updates only when its package supports it.</p>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-head">
+              <span class="card-head-icon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
               </span>
               <h3>Privacy</h3>
             </div>
             <p class="privacy-note">
-              FunkForge talks to <strong>gamebanana.com</strong> and nowhere else —
-              only to search, preview and download mods you ask for.
-              No telemetry, no analytics, no accounts, no ads.
+              FunkForge uses <strong>gamebanana.com</strong> for mod data and
+              <strong>GitHub Releases</strong> for quiet version checks. Updates download only when you choose.
+              No telemetry, analytics, accounts or ads.
               Everything it stores lives in <code id="dataDirLabel">…</code> on your own machine.
             </p>
           </div>
@@ -273,6 +306,8 @@
               Save settings
             </button>
             <span class="save-note" id="saveNote"></span>
+          </div>
+            </div>
           </div>
         </div>
       </section>
@@ -293,9 +328,13 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
     </button>
 
-    <div class="modal-gallery">
+    <div class="modal-gallery" id="modalGallery">
       <img id="modalImage" alt="">
-      <div class="gallery-nav">
+      <div class="modal-image-fallback" id="modalImageFallback" aria-hidden="true">
+        <img src="/assets/logo_1024.png" alt="">
+        <span>Preview unavailable</span>
+      </div>
+      <div class="gallery-nav" id="galleryNav">
         <button id="prevImg" aria-label="Previous image">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
@@ -311,17 +350,49 @@
       <h2 id="modalTitle">Mod</h2>
       <div class="modal-meta" id="modalMeta"></div>
       <div class="modal-desc" id="modalDesc">Loading description…</div>
+      <div class="local-notice" id="localNotice" hidden>
+        <span class="local-notice-icon" id="localNoticeIcon"></span>
+        <div><strong id="localNoticeTitle"></strong><p id="localNoticeText"></p></div>
+      </div>
       <div class="modal-files" id="modalFiles" hidden>
         <label>File</label>
         <div id="filesList" class="files-list"></div>
       </div>
       <div class="modal-actions">
         <button class="btn btn-primary" id="installBtn">Install</button>
+        <button class="btn" id="openFolderBtn" hidden>Open folder</button>
         <button class="btn" id="openPageBtn">View on GameBanana</button>
+        <button class="btn btn-danger" id="removeBtn" hidden>Remove</button>
         <span class="install-progress" id="installProgress"></span>
       </div>
     </div>
   </div>
+</div>
+
+<!-- App updates and post-update What's New are pop-ups, never buried in Settings. -->
+<div class="update-backdrop" id="updateModal" hidden aria-hidden="true">
+  <section class="update-dialog" role="dialog" aria-modal="true" aria-labelledby="updateTitle">
+    <button class="modal-close update-close" id="updateClose" type="button" aria-label="Close update window">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+    <div class="update-mark" aria-hidden="true">
+      <img src="/assets/logo_1024.png" alt="">
+      <span id="updateMarkGlyph">↗</span>
+    </div>
+    <p class="update-eyebrow" id="updateEyebrow">FUNKFORGE UPDATE</p>
+    <h2 id="updateTitle">Updates</h2>
+    <p class="update-summary" id="updateSummary"></p>
+    <div class="update-progress-wrap" id="updateProgressWrap" hidden>
+      <div class="update-progress-track"><div id="updateProgressBar"></div></div>
+      <span id="updateProgressLabel">Preparing…</span>
+    </div>
+    <div class="update-notes" id="updateNotes" hidden></div>
+    <div class="update-actions">
+      <button class="btn btn-ghost" id="updateLater" type="button">Later</button>
+      <button class="btn btn-primary" id="updateAction" type="button">Check for updates</button>
+    </div>
+    <p class="update-footnote" id="updateFootnote"></p>
+  </section>
 </div>
 
 <div class="toasts" id="toasts"></div>

@@ -6,7 +6,7 @@
 
 **A modern desktop app for browsing, installing and managing Friday Night Funkin' mods.**
 
-[![Version](https://img.shields.io/badge/version-2.0.0%20(Beta)-blue.svg)](https://github.com/Makerxm800/FunkForge/releases)
+[![Version](https://img.shields.io/badge/version-2.0.2%20(Beta)-blue.svg)](https://github.com/Makerxm800/FunkForge/releases)
 [![Electron](https://img.shields.io/badge/electron-45-47848f.svg)](https://www.electronjs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](License)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)]()
@@ -27,9 +27,10 @@ download counts and files — then keeps them tidy on your disk.
 No hunting through game folders. No manual unzipping. Pick a mod, hit install,
 play.
 
-> **v2.0.0** is a full rewrite as an Electron app, replacing the old
-> Python/tkinter version. The old code is kept under `legacy/python/` for
-> reference.
+> **v2.0.2** adds in-app update checks and install support for Windows NSIS
+> and Linux AppImage builds, plus a post-update “What’s New” pop-up. Version
+> 2.0.0 was the full Electron rewrite; the old Python/tkinter code remains under
+> `legacy/python/` for reference.
 
 ---
 
@@ -40,12 +41,12 @@ Grab your platform's build from the
 
 | Platform | File | What to do |
 |---|---|---|
-| **Windows 10/11** | `FunkForge-Beta-2.0.0-x64-win.exe` | Run the installer |
-| **Windows (portable)** | `FunkForge-Beta-2.0.0-x64-portable.exe` | No install — just double-click |
-| **macOS (Intel)** | `FunkForge-Beta-2.0.0-x64-mac.dmg` | Open the DMG, drag the app to Applications |
-| **macOS (Apple Silicon)** | `FunkForge-Beta-2.0.0-arm64-mac.dmg` | Same as above |
-| **Linux** | `FunkForge-Beta-2.0.0-x64.AppImage` | `chmod +x` then run it |
-| **Linux (Debian/Ubuntu)** | `FunkForge-Beta-2.0.0-x64.deb` | `sudo apt install ./FunkForge-Beta-2.0.0-x64.deb` |
+| **Windows 10/11** | `FunkForge-Beta-2.0.2-x64-win.exe` | Run the installer |
+| **Windows (portable)** | `FunkForge-Beta-2.0.2-x64-portable.exe` | No install — just double-click |
+| **macOS (Intel)** | `FunkForge-Beta-2.0.2-x64-mac.dmg` | Open the DMG, drag the app to Applications |
+| **macOS (Apple Silicon)** | `FunkForge-Beta-2.0.2-arm64-mac.dmg` | Same as above |
+| **Linux** | `FunkForge-Beta-2.0.2-x64.AppImage` | `chmod +x` then run it |
+| **Linux (Debian/Ubuntu)** | `FunkForge-Beta-2.0.2-x64.deb` | `sudo apt install ./FunkForge-Beta-2.0.2-x64.deb` |
 
 > ### ⚠️ First-launch warnings — these are normal
 >
@@ -56,7 +57,7 @@ Grab your platform's build from the
 > - **Windows SmartScreen:** *"Windows protected your PC"* → **More info → Run anyway**
 > - **macOS Gatekeeper:** right-click the app → **Open** the first time, or allow it
 >   under *System Settings → Privacy & Security*
-> - **Linux:** `chmod +x FunkForge-Beta-2.0.0-x64.AppImage`
+> - **Linux:** `chmod +x FunkForge-Beta-2.0.2-x64.AppImage`
 
 ---
 
@@ -71,21 +72,29 @@ Grab your platform's build from the
 - Infinite scroll, or hit **Load more**
 
 ### 📁 Installed
-- Everything in your mods folder, with size, engine and detected executable
-- **Launch** a mod directly, or **uninstall** it
+- Everything in your mods folder, with size, source file, engine and detected executable
+- **Launch** standalone mods, open content packs in their folder, or remove them
+- Warns when an install is suspiciously tiny instead of pretending it is a complete mod
 - Grid or compact list layout
 
 ### 🎨 Interface
 - 7 themes: Midnight, Dark, Light, Ocean, Sunset, Forest, Rosegold
+- Settings opens in a smooth centred pop-up, with animated tabs and detail panels
 - Custom frameless titlebar (native traffic lights on macOS)
 - Real native folder/file pickers and OS notifications
 - Keyboard shortcuts: `/` to search, `Esc` to close, `←`/`→` for gallery images
 
+### 🔄 Updates
+- Checks the official GitHub Releases feed quietly at startup; the user chooses whether to download
+- Windows NSIS and Linux AppImage installs can download, verify and install an update in-app
+- Unsigned macOS, Windows portable and Linux package builds open the right release page for manual replacement
+- The browser preview can check the same GitHub release feed and open downloads; browsers cannot replace a native desktop install
+- After an in-app update, a pop-up shows what changed — it is not buried in Settings
+
 ### ⚡ Under the hood
 - Local backend with a **disk image cache** — scrolling back doesn't re-download art
-- Downloads and extraction handled natively; single-folder zip wrappers are
-  unwrapped automatically
-- No runtime dependencies in the app itself
+- ZIP64-compatible extraction with traversal/symlink protection and atomic installs
+- Refuses GameBanana HTML/error pages instead of marking a tiny error response as a successful mod
 
 ---
 
@@ -119,8 +128,8 @@ You can also change it in **Settings → Library**.
 
 ## 🔒 Privacy
 
-> **TL;DR — FunkForge sends nothing anywhere except GameBanana, and only to
-> look up mods you asked for. No telemetry, ever.**
+> **TL;DR — FunkForge uses GameBanana for mod content and GitHub Releases only
+> to check for app updates. No telemetry, ever.**
 
 | | |
 |---|---|
@@ -130,9 +139,10 @@ You can also change it in **Settings → Library**.
 | ✅ **No accounts** | No sign-up, no login, no email. |
 | ✅ **No data sold** | Nothing is shared or sold, because nothing is collected. |
 
-The only remote host contacted is **`gamebanana.com`** — the public mod
-database — and only to search, preview and download mods you requested.
-There is no FunkForge server; there is no backend to phone home to.
+FunkForge contacts **`gamebanana.com`** for search, previews and mod files, and
+**GitHub Releases** for version checks and update downloads you explicitly start.
+It does not send installed-mod lists, settings, account data or usage analytics.
+There is no FunkForge server or telemetry backend.
 
 Everything is stored locally:
 
@@ -142,9 +152,9 @@ Everything is stored locally:
 | `%APPDATA%/funkforge/` (Windows) | settings, history, cache |
 | `~/.config/funkforge/` (Linux) | settings, history, cache |
 
-**Verify it yourself:** `grep -rn "http" electron/ renderer/` — the only
-external host is GameBanana. Block it in your firewall and the app still
-launches fine.
+**Verify it yourself:** `grep -rn "http" electron/ renderer/` shows the
+GameBanana API and GitHub update/release endpoints. Block GitHub and mod browsing
+still works; block GameBanana and the app plus updater still open normally.
 
 ---
 

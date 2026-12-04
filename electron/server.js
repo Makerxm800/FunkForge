@@ -21,6 +21,9 @@ const path = require('path');
 const os = require('os');
 const zlib = require('zlib');
 const crypto = require('crypto');
+const yauzl = require('yauzl');
+const { Transform } = require('stream');
+const { pipeline } = require('stream/promises');
 const { spawn } = require('child_process');
 
 // Guard the require with `process.versions.electron` rather than a bare
@@ -34,9 +37,10 @@ if (inElectron) {
   try { electron = require('electron'); } catch (_) { /* not usable */ }
 }
 
+const APP_VERSION = require('../package.json').version;
 const GB_API = 'https://gamebanana.com/apiv11';
 const FNF_GAME_ID = 8694;
-const UA = 'FunkForge/2.0.0';
+const UA = `FunkForge/${APP_VERSION}`;
 const DEFAULT_MODS_FOLDER = path.join(os.homedir(), 'FunkForgeMods');
 // Shared images (the logo) live outside renderer/ and are served under /assets/
 const ASSETS_DIR = path.join(__dirname, '..', 'assets');
@@ -112,16 +116,28 @@ function logHistory(kind, name, detail = '') {
 
 // ------------------------------------------------------------------- http up
 
-function httpsGet(url, { timeout = 20000, headers = {} } = {}) {
+function httpsGet(url, { timeout = 20000, headers = {} } = {}, redirects = 0) {
   return new Promise((resolve, reject) => {
+    let target;
+    try {
+      target = new URL(url);
+      if (target.protocol !== 'https:') throw new Error('download URL must use HTTPS');
+      if (redirects > 8) throw new Error('too many redirects');
+    } catch (err) { reject(err); return; }
+
     let req;
     try {
-      req = https.get(url, { headers: { 'User-Agent': UA, Accept: '*/*', ...headers } }, (res) => {
-        // Follow redirects (GameBanana CDN uses them for downloads).
+      req = https.get(target, { headers: { 'User-Agent': UA, Accept: '*/*', ...headers } }, (res) => {
+        // GameBanana downloads redirect to their CDN; keep HTTPS and cap hops.
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
-          const next = new URL(res.headers.location, url).toString();
-          httpsGet(next, { timeout, headers }).then(resolve, reject);
+          let next;
+          try { next = new URL(res.headers.location, target); } catch (err) { reject(err); return; }
+          if (next.protocol !== 'https:') {
+            reject(new Error('GameBanana redirected to a non-secure download URL'));
+            return;
+          }
+          httpsGet(next.toString(), { timeout, headers }, redirects + 1).then(resolve, reject);
           return;
         }
         const chunks = [];
@@ -134,12 +150,106 @@ function httpsGet(url, { timeout = 20000, headers = {} } = {}) {
             else if (enc === 'deflate') buf = zlib.inflateSync(buf);
             else if (enc === 'br') buf = zlib.brotliDecompressSync(buf);
           } catch (_) { /* leave as-is */ }
-          resolve({ status: res.statusCode, headers: res.headers, body: buf });
+          resolve({ status: res.statusCode, headers: res.headers, body: buf, url: target.toString() });
         });
       });
     } catch (err) { reject(err); return; }
     req.setTimeout(timeout, () => req.destroy(new Error('timeout')));
     req.on('error', reject);
+  });
+}
+
+/** Stream a large GameBanana file to disk; only keep a 512-byte signature in RAM. */
+async function httpsDownloadToFile(url, destination, { timeout = 180000, headers = {} } = {}, redirects = 0) {
+  const target = new URL(url);
+  if (target.protocol !== 'https:') throw new Error('download URL must use HTTPS');
+  if (redirects > 8) throw new Error('too many redirects');
+  await fsp.mkdir(path.dirname(destination), { recursive: true });
+
+  return new Promise((resolve, reject) => {
+    let req;
+    let settled = false;
+    let output = null;
+    let outputCreated = false;
+    const finish = (error, result) => {
+      if (settled) return;
+      settled = true;
+      if (error) {
+        if (output) output.destroy();
+        if (outputCreated) fsp.rm(destination, { force: true }).catch(() => {});
+        reject(error);
+      } else resolve(result);
+    };
+
+    try {
+      req = https.get(target, { headers: { 'User-Agent': UA, Accept: '*/*', ...headers } }, (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          let next;
+          try { next = new URL(res.headers.location, target); } catch (err) { finish(err); return; }
+          if (next.protocol !== 'https:') {
+            finish(new Error('GameBanana redirected to a non-secure download URL'));
+            return;
+          }
+          httpsDownloadToFile(next.toString(), destination, { timeout, headers }, redirects + 1).then(
+            (result) => finish(null, result), finish,
+          );
+          return;
+        }
+
+        if (res.statusCode !== 200) {
+          const chunks = [];
+          let previewSize = 0;
+          res.on('data', (chunk) => {
+            if (previewSize >= 512) return;
+            const part = chunk.subarray(0, 512 - previewSize);
+            chunks.push(part);
+            previewSize += part.length;
+          });
+          res.on('end', () => finish(null, {
+            status: res.statusCode || 0,
+            headers: res.headers,
+            url: target.toString(),
+            size: previewSize,
+            preview: Buffer.concat(chunks),
+          }));
+          res.on('error', finish);
+          return;
+        }
+
+        let size = 0;
+        let previewSize = 0;
+        const previewChunks = [];
+        const inspect = new Transform({
+          transform(chunk, _encoding, callback) {
+            size += chunk.length;
+            if (previewSize < 512) {
+              const part = chunk.subarray(0, 512 - previewSize);
+              previewChunks.push(Buffer.from(part));
+              previewSize += part.length;
+            }
+            callback(null, chunk);
+          },
+        });
+        output = fs.createWriteStream(destination, { flags: 'wx' });
+        output.once('open', () => { outputCreated = true; });
+        const streams = [res];
+        const encoding = String(res.headers['content-encoding'] || '').toLowerCase();
+        if (encoding === 'gzip') streams.push(zlib.createGunzip());
+        else if (encoding === 'deflate') streams.push(zlib.createInflate());
+        else if (encoding === 'br') streams.push(zlib.createBrotliDecompress());
+        streams.push(inspect, output);
+        pipeline(...streams).then(() => finish(null, {
+          status: res.statusCode,
+          headers: res.headers,
+          url: target.toString(),
+          size,
+          preview: Buffer.concat(previewChunks),
+        }), finish);
+      });
+    } catch (err) { finish(err); return; }
+    req.setTimeout(timeout, () => req.destroy(new Error('download timed out')));
+    req.on('error', finish);
   });
 }
 
@@ -163,6 +273,58 @@ async function gbGet(pathname, params = {}, tries = 2) {
     await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
   }
   throw lastErr || new Error('request failed');
+}
+
+function compareStableVersions(left, right) {
+  const parse = (value) => {
+    const match = String(value || '').trim().replace(/^v/i, '').match(/^(\d+)\.(\d+)\.(\d+)$/);
+    return match ? match.slice(1).map(Number) : null;
+  };
+  const a = parse(left);
+  const b = parse(right);
+  if (!a || !b) throw new Error('release version is not a stable semantic version');
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;
+  }
+  return 0;
+}
+
+async function checkGithubRelease() {
+  const response = await httpsGet(
+    'https://api.github.com/repos/Makerxm800/FunkForge/releases/latest',
+    { headers: {
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+    } },
+  );
+  if (response.status !== 200) throw new Error(`GitHub returned HTTP ${response.status || 'no response'}`);
+
+  let release;
+  try { release = JSON.parse(response.body.toString('utf8')); } catch (_) {
+    throw new Error('GitHub returned invalid release metadata');
+  }
+  if (!release?.tag_name || release.draft || release.prerelease) {
+    throw new Error('No published stable release was found');
+  }
+
+  const releaseUrl = /^https:\/\/github\.com\/Makerxm800\/FunkForge\/releases\//i.test(release.html_url || '')
+    ? release.html_url
+    : 'https://github.com/Makerxm800/FunkForge/releases/latest';
+  const version = String(release.tag_name).replace(/^v/i, '');
+  const comparison = compareStableVersions(version, APP_VERSION);
+  return {
+    phase: comparison > 0 ? 'available' : 'current',
+    currentVersion: APP_VERSION,
+    version,
+    releaseName: String(release.name || '').slice(0, 180) || null,
+    releaseNotes: String(release.body || '').slice(0, 18000),
+    releaseDate: release.published_at || release.created_at || null,
+    message: comparison < 0
+      ? `This preview build is newer than the latest published release (v${version}).`
+      : null,
+    canInstall: false,
+    releaseUrl,
+  };
 }
 
 // ------------------------------------------------------------- normalization
@@ -293,57 +455,92 @@ async function search({ query, page = 1, perPage = 48 }) {
 
 // ------------------------------------------------------------------ zip tool
 
-/** Minimal, dependency-free zip extractor (stored + deflate, no zip64). */
+/**
+ * ZIP extractor with ZIP64 support and explicit path/symlink checks.
+ * GameBanana archives can be large; streams each entry instead of loading the
+ * whole archive into memory. Untrusted archives are never allowed to write
+ * outside the temporary install directory.
+ */
+function safeArchiveEntryPath(rawName, dest) {
+  const name = String(rawName || '').replace(/\\/g, '/');
+  if (!name || name.includes('\0') || name.startsWith('/') || /^[a-z]:/i.test(name)) {
+    throw new Error(`unsafe path in archive: ${name || '(empty)'}`);
+  }
+  const resolvedRoot = path.resolve(dest);
+  const outPath = path.resolve(resolvedRoot, ...name.split('/'));
+  const relative = path.relative(resolvedRoot, outPath);
+  if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    if (!relative) return outPath; // the archive's root directory entry
+    throw new Error(`unsafe path in archive: ${name}`);
+  }
+  return outPath;
+}
+
 async function extractZip(zipPath, dest) {
-  const buf = await fsp.readFile(zipPath);
-
-  // Locate the End Of Central Directory record.
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= 0 && i > buf.length - 66000; i -= 1) {
-    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
-  }
-  if (eocd < 0) throw new Error('not a valid zip (no EOCD)');
-
-  const count = buf.readUInt16LE(eocd + 10);
-  let ptr = buf.readUInt32LE(eocd + 16);
-
   await fsp.mkdir(dest, { recursive: true });
+  const root = path.resolve(dest);
 
-  for (let n = 0; n < count; n += 1) {
-    if (buf.readUInt32LE(ptr) !== 0x02014b50) break;
-    const method = buf.readUInt16LE(ptr + 10);
-    const compSize = buf.readUInt32LE(ptr + 20);
-    const nameLen = buf.readUInt16LE(ptr + 28);
-    const extraLen = buf.readUInt16LE(ptr + 30);
-    const commentLen = buf.readUInt16LE(ptr + 32);
-    const localOff = buf.readUInt32LE(ptr + 42);
-    const name = buf.toString('utf8', ptr + 46, ptr + 46 + nameLen);
+  return new Promise((resolve, reject) => {
+    let zip;
+    let finished = false;
+    let fileCount = 0;
 
-    // The local header can carry a different extra-field length.
-    const lNameLen = buf.readUInt16LE(localOff + 26);
-    const lExtraLen = buf.readUInt16LE(localOff + 28);
-    const dataStart = localOff + 30 + lNameLen + lExtraLen;
-    const data = buf.subarray(dataStart, dataStart + compSize);
+    const fail = (err) => {
+      if (finished) return;
+      finished = true;
+      try { zip?.close(); } catch (_) { /* ignore */ }
+      reject(err);
+    };
 
-    const safe = path.normalize(name).replace(/^(\.\.[/\\])+/, '').replace(/\\/g, '/');
-    const outPath = path.join(dest, safe);
-    if (!outPath.startsWith(path.resolve(dest))) {
-      ptr += 46 + nameLen + extraLen + commentLen;
-      continue; // path traversal guard
-    }
+    yauzl.open(zipPath, {
+      lazyEntries: true,
+      autoClose: true,
+      decodeStrings: true,
+      strictFileNames: true,
+      validateEntrySizes: true,
+    }, (openErr, archive) => {
+      if (openErr) { fail(openErr); return; }
+      zip = archive;
 
-    if (name.endsWith('/')) {
-      await fsp.mkdir(outPath, { recursive: true });
-    } else {
-      await fsp.mkdir(path.dirname(outPath), { recursive: true });
-      let content = data;
-      if (method === 8) content = zlib.inflateRawSync(data);
-      else if (method !== 0) { ptr += 46 + nameLen + extraLen + commentLen; continue; }
-      await fsp.writeFile(outPath, content);
-    }
-    ptr += 46 + nameLen + extraLen + commentLen;
-  }
-  return dest;
+      zip.on('error', fail);
+      zip.on('end', () => {
+        if (finished) return;
+        finished = true;
+        if (!fileCount) reject(new Error('archive contained no files'));
+        else resolve({ dir: dest, fileCount });
+      });
+      zip.on('entry', (entry) => {
+        if (finished) return;
+        (async () => {
+          if (entry.generalPurposeBitFlag & 0x1) {
+            throw new Error('password-protected ZIP files are not supported');
+          }
+          const unixMode = (entry.externalFileAttributes >>> 16) & 0xffff;
+          if ((unixMode & 0xf000) === 0xa000) {
+            throw new Error('ZIP files containing symbolic links are not supported');
+          }
+
+          const outPath = safeArchiveEntryPath(entry.fileName, root);
+          const isDirectory = entry.fileName.endsWith('/') || (entry.externalFileAttributes & 0x10) === 0x10;
+          if (isDirectory) {
+            await fsp.mkdir(outPath, { recursive: true });
+            zip.readEntry();
+            return;
+          }
+
+          await fsp.mkdir(path.dirname(outPath), { recursive: true });
+          const input = await new Promise((res, rej) => {
+            zip.openReadStream(entry, (streamErr, stream) => streamErr ? rej(streamErr) : res(stream));
+          });
+          const output = fs.createWriteStream(outPath, { flags: 'w' });
+          await pipeline(input, output);
+          fileCount += 1;
+          zip.readEntry();
+        })().catch(fail);
+      });
+      zip.readEntry();
+    });
+  });
 }
 
 /**
@@ -420,7 +617,7 @@ async function scanLocalMods() {
     const dir = path.join(root, e.name);
     const [size, exes, imgs] = await Promise.all([
       dirSize(dir),
-      findFiles(dir, (p, n) => /\.exe$/i.test(n) && !/unins|crashpad|vcredist/i.test(n), 3),
+      findFiles(dir, (p, n) => /\.exe$/i.test(n) && !/unins|crashpad|vcredist/i.test(n), 6),
       findFiles(dir, (p, n) => IMAGE_EXT.has(path.extname(n).toLowerCase()), 2),
     ]);
     let meta = {};
@@ -436,6 +633,9 @@ async function scanLocalMods() {
       installedAt: meta.installedAt || null,
       sourceId: meta.sourceId || null,
       sourceName: meta.sourceName || null,
+      downloadName: meta.downloadName || null,
+      downloadSize: Number(meta.downloadSize) || null,
+      archiveType: meta.archiveType || null,
     });
   }
   mods.sort((a, b) => a.name.localeCompare(b.name));
@@ -444,39 +644,111 @@ async function scanLocalMods() {
 
 // ----------------------------------------------------------------- downloads
 
-async function downloadInstall({ name, url, sourceId, sourceName }) {
+function responseFileName(headers = {}) {
+  const value = String(headers['content-disposition'] || '');
+  const encoded = value.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
+  if (encoded) {
+    try { return decodeURIComponent(encoded[1].replace(/^"|"$/g, '')); } catch (_) { /* use plain name */ }
+  }
+  const plain = value.match(/filename\s*=\s*(?:"([^"]+)"|([^;]+))/i);
+  return plain ? String(plain[1] || plain[2] || '').trim() : '';
+}
+
+function safeLeafName(value, fallback) {
+  const leaf = path.basename(String(value || '').replace(/\\/g, '/'))
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim().slice(0, 180);
+  return leaf || fallback;
+}
+
+function isZipPayload(body) {
+  return body.length >= 4 && body[0] === 0x50 && body[1] === 0x4b
+    && [0x03, 0x05, 0x07].includes(body[2])
+    && [0x04, 0x06, 0x08].includes(body[3]);
+}
+
+function isHtmlPayload(body, contentType = '') {
+  if (/text\/html|application\/xhtml/i.test(contentType)) return true;
+  const prefix = body.subarray(0, 512).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+  return /^(?:<!doctype\s+html|<html\b|<head\b|<body\b)/i.test(prefix);
+}
+
+async function downloadInstall({ name, url, fileName, sourceId, sourceName }) {
+  if (!url) throw new Error('no download URL was provided');
+  let parsedUrl;
+  try { parsedUrl = new URL(url); } catch (_) { throw new Error('GameBanana returned an invalid download URL'); }
+  if (parsedUrl.protocol !== 'https:') throw new Error('download links must use HTTPS');
+
   const cfg = loadConfig();
-  const root = cfg.modsFolder;
+  const root = path.resolve(cfg.modsFolder);
+  ensureDirs();
   await fsp.mkdir(root, { recursive: true });
 
-  const safeName = String(name).replace(/[<>:"'/\\|?*\u0000-\u001f]/g, '_').trim().slice(0, 120) || 'mod';
-  let target = path.join(root, safeName);
-  let n = 1;
-  while (fs.existsSync(target)) { n += 1; target = path.join(root, `${safeName} (${n})`); }
+  const safeName = String(name || 'mod').replace(/[<>:"'/\\|?*\u0000-\u001f]/g, '_').trim().slice(0, 120) || 'mod';
+  const tempDownload = path.join(DIRS.cache, `dl-${crypto.randomBytes(12).toString('hex')}.tmp`);
+  const stage = path.join(root, `.funkforge-install-${crypto.randomBytes(8).toString('hex')}`);
+  try {
+    const res = await httpsDownloadToFile(parsedUrl.toString(), tempDownload, { timeout: 180000 });
+    if (res.status !== 200 || !res.size) {
+      const diagnostic = res.preview?.length
+        ? `: ${res.preview.toString('utf8').replace(/\\s+/g, ' ').slice(0, 140)}`
+        : '';
+      throw new Error(`download failed (HTTP ${res.status || 'no response'})${diagnostic}`);
+    }
 
-  const res = await httpsGet(url, { timeout: 180000 });
-  if (res.status !== 200 || !res.body.length) throw new Error(`download failed (HTTP ${res.status})`);
+    const headerName = responseFileName(res.headers);
+    const urlName = path.basename(new URL(res.url || parsedUrl).pathname);
+    const originalName = safeLeafName(headerName || fileName || urlName, `${safeName}.bin`);
+    const ext = path.extname(originalName).toLowerCase();
+    const contentType = String(res.headers['content-type'] || '').toLowerCase();
+    if (isHtmlPayload(res.preview, contentType)) {
+      throw new Error(`GameBanana returned a web page instead of “${originalName}” (${res.size} B). Open the mod page and choose a real downloadable file.`);
+    }
+    if (['.7z', '.rar'].includes(ext)) {
+      throw new Error(`“${originalName}” is a ${ext.slice(1).toUpperCase()} archive. Download a ZIP version from GameBanana to install it here.`);
+    }
 
-  const isZip = url.toLowerCase().includes('.zip') || res.body.slice(0, 2).toString() === 'PK';
-  if (isZip) {
-    const tmpZip = path.join(DIRS.cache, `dl-${crypto.randomBytes(6).toString('hex')}.zip`);
-    await fsp.writeFile(tmpZip, res.body);
-    await extractZip(tmpZip, target);
-    await unwrapIfNeeded(target);
-    await fsp.rm(tmpZip, { force: true });
-  } else {
-    // A bare file (e.g. an .exe or .json tool): drop it in its own folder.
-    await fsp.mkdir(target, { recursive: true });
-    const fname = path.basename(new URL(url).pathname) || `${safeName}.bin`;
-    await fsp.writeFile(path.join(target, fname), res.body);
+    const zipMagic = isZipPayload(res.preview);
+    const expectsZip = ext === '.zip' || /application\/(?:zip|x-zip|x-zip-compressed)/i.test(contentType);
+    if (expectsZip && !zipMagic) {
+      throw new Error(`“${originalName}” was not a valid ZIP archive. The download may be incomplete; try again or open the GameBanana page.`);
+    }
+    const isArchive = zipMagic || expectsZip;
+
+    await fsp.mkdir(stage, { recursive: true });
+    if (isArchive) {
+      await extractZip(tempDownload, stage);
+      await unwrapIfNeeded(stage);
+    } else {
+      // Direct assets such as EXE, JSON or image files keep their source name.
+      await fsp.copyFile(tempDownload, path.join(stage, originalName), fs.constants.COPYFILE_EXCL);
+    }
+
+    await fsp.writeFile(path.join(stage, META_FILE), JSON.stringify({
+      installedAt: Date.now(), sourceId, sourceName,
+      downloadName: originalName,
+      downloadSize: res.size,
+      archiveType: isArchive ? 'zip' : null,
+    }, null, 2));
+
+    let target = path.join(root, safeName);
+    let n = 1;
+    while (fs.existsSync(target)) { n += 1; target = path.join(root, `${safeName} (${n})`); }
+    await fsp.rename(stage, target);
+    logHistory('install', path.basename(target), `installed to ${target}`);
+    return {
+      ok: true,
+      dir: target,
+      name: path.basename(target),
+      downloadName: originalName,
+      downloadSize: res.size,
+      archiveType: isArchive ? 'zip' : null,
+    };
+  } catch (err) {
+    await fsp.rm(stage, { recursive: true, force: true }).catch(() => {});
+    throw err;
+  } finally {
+    await fsp.rm(tempDownload, { force: true }).catch(() => {});
   }
-
-  await fsp.writeFile(path.join(target, META_FILE), JSON.stringify({
-    installedAt: Date.now(), sourceId, sourceName,
-  }, null, 2));
-
-  logHistory('install', safeName, `installed to ${target}`);
-  return { ok: true, dir: target, name: safeName };
 }
 
 // ------------------------------------------------------------ image caching
@@ -561,15 +833,20 @@ async function handleApi(req, res, url) {
   const q = url.searchParams;
 
   try {
+    if (pathname === '/api/update-check' && req.method === 'GET') {
+      const status = await checkGithubRelease();
+      return sendJson(res, 200, status);
+    }
+
     if (pathname === '/api/health') {
-      return sendJson(res, 200, { ok: true, electron: inElectron, version: '2.0.0' });
+      return sendJson(res, 200, { ok: true, electron: inElectron, version: APP_VERSION });
     }
 
     if (pathname === '/api/meta') {
       const cfg = loadConfig();
       DIRS.mods = cfg.modsFolder;
       return sendJson(res, 200, {
-        version: '2.0.0',
+        version: APP_VERSION,
         name: 'FunkForge (Beta)',
         platform: process.platform,
         electron: inElectron,
@@ -623,13 +900,21 @@ async function handleApi(req, res, url) {
     if (pathname.startsWith('/api/details/')) {
       const [, , , model, id] = pathname.split('/');
       const data = await gbGet(`${model || 'Mod'}/${id}/ProfilePage`);
-      const files = (data._aFiles || []).map((f) => ({
-        id: f._idRow,
-        name: f._sFile || `${model}-${id}.zip`,
-        size: f._nFilesize || 0,
-        url: f._sDownloadUrl || `https://gamebanana.com/dl/${f._idRow}`,
-        added: f._tsDateAdded || 0,
-      })).sort((a, b) => b.size - a.size);
+      const rawFiles = Array.isArray(data._aFiles)
+        ? data._aFiles
+        : Object.values(data._aFiles || {});
+      const files = rawFiles.map((f) => {
+        const fileId = f?._idRow || f?._idFileRow;
+        const url = f?._sDownloadUrl || (fileId ? `https://gamebanana.com/dl/${fileId}` : '');
+        if (!url || !/^https:\/\//i.test(url)) return null;
+        return {
+          id: fileId || null,
+          name: f._sFile || f._sFilename || (fileId ? `${model}-${fileId}` : 'Download'),
+          size: Number(f._nFilesize) || 0,
+          url,
+          added: Number(f._tsDateAdded) || 0,
+        };
+      }).filter(Boolean).sort((a, b) => (b.added - a.added) || (b.size - a.size));
       const text = String(data._sText || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
       return sendJson(res, 200, { description: text.trim() || '(no description)', files });
     }
@@ -660,10 +945,32 @@ async function handleApi(req, res, url) {
     }
 
     if (pathname === '/api/launch' && req.method === 'POST') {
-      const { exe, cwd } = await readBody(req);
-      if (!exe || !fs.existsSync(exe)) return sendJson(res, 400, { error: 'executable not found' });
-      spawn(exe, [], { cwd: cwd || path.dirname(exe), detached: true, stdio: 'ignore' }).unref();
-      logHistory('launch', path.basename(exe), exe);
+      if (!inElectron) return sendJson(res, 400, { error: 'launching is only available in the desktop app' });
+      if (process.platform !== 'win32') {
+        return sendJson(res, 400, { error: 'launching Windows game executables is currently supported on Windows only' });
+      }
+      const { exe } = await readBody(req);
+      const root = path.resolve(loadConfig().modsFolder);
+      const target = path.resolve(String(exe || ''));
+      const relative = path.relative(root, target);
+      if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+        return sendJson(res, 400, { error: 'executable must be inside the mods folder' });
+      }
+      let stat;
+      try { stat = await fsp.stat(target); } catch (_) { return sendJson(res, 400, { error: 'executable not found' }); }
+      if (!stat.isFile() || path.extname(target).toLowerCase() !== '.exe') {
+        return sendJson(res, 400, { error: 'a Windows executable was not found' });
+      }
+
+      const child = spawn(target, [], {
+        cwd: path.dirname(target), detached: true, stdio: 'ignore', windowsHide: true,
+      });
+      await new Promise((resolve, reject) => {
+        child.once('spawn', resolve);
+        child.once('error', reject);
+      });
+      child.unref();
+      logHistory('launch', path.basename(target), target);
       return sendJson(res, 200, { ok: true });
     }
 
@@ -773,4 +1080,7 @@ if (require.main === module) {
   });
 }
 
-module.exports = { startServer, loadConfig, saveConfig, DIRS, dataDir, logHistory, scanLocalMods };
+module.exports = {
+  startServer, loadConfig, saveConfig, DIRS, dataDir, logHistory, scanLocalMods,
+  extractZip, downloadInstall, safeArchiveEntryPath, isZipPayload, isHtmlPayload,
+};
