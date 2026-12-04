@@ -45,8 +45,7 @@ Grab your platform's build from the
 | **Windows (portable)** | `FunkForge-Beta-2.0.2-x64-portable.exe` | No install — just double-click |
 | **macOS (Intel)** | `FunkForge-Beta-2.0.2-x64-mac.dmg` | Open the DMG, drag the app to Applications |
 | **macOS (Apple Silicon)** | `FunkForge-Beta-2.0.2-arm64-mac.dmg` | Same as above |
-| **Linux** | `FunkForge-Beta-2.0.2-x64.AppImage` | `chmod +x` then run it |
-| **Linux (Debian/Ubuntu)** | `FunkForge-Beta-2.0.2-x64.deb` | `sudo apt install ./FunkForge-Beta-2.0.2-x64.deb` |
+| **Linux** | Not included in v2.0.2 | The optional Linux packaging job failed in CI; no Linux installer is attached. |
 
 > ### ⚠️ First-launch warnings — these are normal
 >
@@ -57,7 +56,7 @@ Grab your platform's build from the
 > - **Windows SmartScreen:** *"Windows protected your PC"* → **More info → Run anyway**
 > - **macOS Gatekeeper:** right-click the app → **Open** the first time, or allow it
 >   under *System Settings → Privacy & Security*
-> - **Linux:** `chmod +x FunkForge-Beta-2.0.2-x64.AppImage`
+> - **Linux:** No Linux installer is attached to v2.0.2; this release includes Windows and macOS builds only.
 
 ---
 
