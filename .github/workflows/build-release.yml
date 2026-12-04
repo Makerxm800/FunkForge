@@ -144,6 +144,11 @@ jobs:
             echo "::error::No installers were produced - refusing to publish."
             exit 1
           fi
+          windows_count=$(find release -type f -name '*-win.exe' | wc -l)
+          if [ "$windows_count" -eq 0 ]; then
+            echo "::error::No Windows NSIS installer was produced - refusing to publish an exe-less release."
+            exit 1
+          fi
           if ! ls release/*.exe release/*.dmg >/dev/null 2>&1; then
             echo "::warning::Neither a Windows .exe nor a macOS .dmg was produced."
           fi
