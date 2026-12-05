@@ -143,7 +143,7 @@ lists, settings, or activity history.
 
 ## 🛠️ Developing
 
-The C++ rebuild requires **C++20**, **CMake 3.21+**, and **Qt 6.8+** with Core,
+The C++ rebuild requires **C++20**, **CMake 3.21+**, and **Qt 6.9.2+** with Core,
 Gui, Widgets, Network, and Concurrent. Node 18+ is still used for the browser
 preview, legacy Electron edition, and JavaScript tests.
 

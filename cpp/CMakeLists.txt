@@ -10,7 +10,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC OFF)
 set(CMAKE_AUTORCC OFF)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Network Concurrent)
+find_package(Qt6 6.9.2 REQUIRED COMPONENTS Core Gui Widgets Network Concurrent)
 
 add_library(miniz STATIC
     third_party/miniz/miniz.c
