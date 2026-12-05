@@ -2,6 +2,7 @@ name: Native C++ release
 
 on:
   push:
+    branches: ["main", "arena/**"]
     tags:
       - "native-v*"
   workflow_dispatch:
