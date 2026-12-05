@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=FunkForge
+Comment=Browse and safely install Friday Night Funkin' mods
+Exec=FunkForge
+Icon=funkforge
+Categories=Game;Utility;
+Terminal=false
+StartupNotify=true

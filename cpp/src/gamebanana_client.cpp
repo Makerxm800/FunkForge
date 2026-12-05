@@ -1,6 +1,7 @@
 #include "gamebanana_client.h"
 
 #include "archive_utils.h"
+#include "release_info.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -600,7 +601,7 @@ void GameBananaClient::install(const ModInfo& mod, const ModFile& file, const QS
 
 void GameBananaClient::checkLatestRelease(const QString& currentVersion) {
     Q_UNUSED(currentVersion);
-    QUrl url(QStringLiteral("https://api.github.com/repos/Makerxm800/FunkForge/releases/latest"));
+    QUrl url(QStringLiteral("https://api.github.com/repos/Makerxm800/FunkForge/releases?per_page=100"));
     QNetworkRequest request(url);
     request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("FunkForge/%1").arg(QStringLiteral(FUNKFORGE_VERSION)));
     request.setRawHeader("Accept", "application/vnd.github+json");
@@ -619,16 +620,13 @@ void GameBananaClient::checkLatestRelease(const QString& currentVersion) {
         } else {
             QJsonParseError parseError;
             const QJsonDocument document = QJsonDocument::fromJson(body, &parseError);
-            const QJsonObject release = document.object();
-            const QString tag = release.value(QStringLiteral("tag_name")).toString();
-            const QString url = release.value(QStringLiteral("html_url")).toString();
-            static const QRegularExpression stableVersion(QStringLiteral("^v?(\\d+)\\.(\\d+)\\.(\\d+)$"));
-            if (parseError.error != QJsonParseError::NoError || !stableVersion.match(tag).hasMatch()
-                || !url.startsWith(QStringLiteral("https://github.com/Makerxm800/FunkForge/releases/"))) {
-                error = QStringLiteral("GitHub returned invalid release information.");
+            const auto release = parseError.error == QJsonParseError::NoError
+                ? latestNativeRelease(document) : std::nullopt;
+            if (!release) {
+                error = QStringLiteral("GitHub did not return a valid stable native release.");
             } else {
-                latest = tag.startsWith('v') ? tag.mid(1) : tag;
-                releaseUrl = url;
+                latest = release->version;
+                releaseUrl = release->url.toString();
             }
         }
         reply->deleteLater();

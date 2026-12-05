@@ -1,0 +1,223 @@
+name: Native C++ release
+
+on:
+  push:
+    tags:
+      - "native-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  package:
+    name: Package ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows x64
+            platform: windows-x64
+          - os: macos-latest
+            label: macOS
+            platform: macos
+          - os: ubuntu-22.04
+            label: Linux x86_64
+            platform: linux-x86_64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.9.2"
+          cache: true
+          install-deps: true
+
+      - name: Determine version
+        id: version
+        run: |
+          version="$(sed -nE 's/^project\(FunkForge VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' cpp/CMakeLists.txt)"
+          if [[ -z "$version" ]]; then
+            echo "::error::Could not read the native app version from cpp/CMakeLists.txt"
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/native-v* ]]; then
+            tag_version="${GITHUB_REF_NAME#native-v}"
+            if [[ "$tag_version" != "$version" ]]; then
+              echo "::error::Release tag native-v$tag_version does not match CMake version $version"
+              exit 1
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Packaging FunkForge Native $version"
+
+      - name: Configure
+        run: cmake -S cpp -B build-cpp -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+
+      - name: Build
+        run: cmake --build build-cpp --config Release --parallel 2
+
+      - name: Test
+        run: ctest --test-dir build-cpp --config Release --output-on-failure
+
+      - name: Install app bundle
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            prefix="$GITHUB_WORKSPACE/dist/AppDir/usr/bin"
+          else
+            prefix="$GITHUB_WORKSPACE/dist/stage"
+          fi
+          cmake --install build-cpp --config Release --prefix "$prefix"
+
+      - name: Deploy Qt and create Windows installer
+        if: runner.os == 'Windows'
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:GITHUB_WORKSPACE 'dist\stage'
+          $release = Join-Path $env:GITHUB_WORKSPACE 'dist\release'
+          New-Item -ItemType Directory -Force -Path $release | Out-Null
+          windeployqt --release --compiler-runtime --no-translations --dir $stage (Join-Path $stage 'FunkForge.exe')
+          if (-not (Test-Path (Join-Path $stage 'platforms\qwindows.dll'))) {
+            throw 'windeployqt did not deploy the Qt Windows platform plugin.'
+          }
+          choco install innosetup --yes --no-progress
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { throw 'Inno Setup compiler was not installed.' }
+          & $iscc "/O$release" 'cpp/packaging/windows/FunkForge.iss'
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+          $installer = Join-Path $release "FunkForge-Native-$env:APP_VERSION-Windows-x64-Setup.exe"
+          if (-not (Test-Path $installer)) { throw "Installer not found: $installer" }
+
+      - name: Deploy Qt and create macOS disk image
+        if: runner.os == 'macOS'
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          app="$GITHUB_WORKSPACE/dist/stage/FunkForge.app"
+          test -d "$app"
+          macdeployqt "$app" -always-overwrite
+          mkdir -p "$GITHUB_WORKSPACE/dist/release"
+          arch="$(uname -m)"
+          case "$arch" in
+            arm64|x86_64) ;;
+            *) echo "::error::Unexpected macOS architecture: $arch"; exit 1 ;;
+          esac
+          image="$GITHUB_WORKSPACE/dist/release/FunkForge-Native-${APP_VERSION}-macOS-${arch}.dmg"
+          hdiutil create -volname FunkForge -srcfolder "$app" -ov -format UDZO "$image"
+          test -s "$image"
+          test -d "$app/Contents/Frameworks"
+
+      - name: Bundle Qt and create Linux AppImage
+        if: runner.os == 'Linux'
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          appdir="$GITHUB_WORKSPACE/dist/AppDir"
+          mkdir -p "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/256x256/apps" "$GITHUB_WORKSPACE/dist/release" "$GITHUB_WORKSPACE/.tools"
+          cp assets/logo.png "$appdir/usr/share/icons/hicolor/256x256/apps/funkforge.png"
+          cp cpp/packaging/linux/funkforge.desktop "$appdir/usr/share/applications/funkforge.desktop"
+          curl --fail --location --retry 3 \
+            "https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage" \
+            --output "$GITHUB_WORKSPACE/.tools/linuxdeploy-x86_64.AppImage"
+          curl --fail --location --retry 3 \
+            "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-qt-x86_64.AppImage" \
+            --output "$GITHUB_WORKSPACE/.tools/linuxdeploy-plugin-qt-x86_64.AppImage"
+          chmod +x "$GITHUB_WORKSPACE/.tools/"*.AppImage
+          export PATH="$GITHUB_WORKSPACE/.tools:$PATH"
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          export QMAKE="$(command -v qmake)"
+          test -x "$QMAKE"
+          "$GITHUB_WORKSPACE/.tools/linuxdeploy-x86_64.AppImage" \
+            --appdir "$appdir" \
+            --executable "$appdir/usr/bin/FunkForge" \
+            --desktop-file "$appdir/usr/share/applications/funkforge.desktop" \
+            --icon-file "$appdir/usr/share/icons/hicolor/256x256/apps/funkforge.png" \
+            --plugin qt \
+            --output appimage
+          image="$(find . -maxdepth 2 -type f -name '*.AppImage' ! -path './.tools/*' -print -quit)"
+          if [[ -z "$image" ]]; then
+            echo "::error::linuxdeploy did not produce an AppImage"
+            exit 1
+          fi
+          arch="$(uname -m)"
+          mv "$image" "$GITHUB_WORKSPACE/dist/release/FunkForge-Native-${APP_VERSION}-Linux-${arch}.AppImage"
+          test -s "$GITHUB_WORKSPACE/dist/release/FunkForge-Native-${APP_VERSION}-Linux-${arch}.AppImage"
+
+      - name: Verify package output
+        run: |
+          find dist/release -maxdepth 1 -type f -print -exec ls -lh {} \;
+          test "$(find dist/release -maxdepth 1 -type f | wc -l)" -eq 1
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FunkForge-Native-${{ steps.version.outputs.version }}-${{ matrix.platform }}
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish native release
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/native-v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Determine release version
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#native-v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Download installer artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Validate release files and create checksums
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p release
+          find artifacts -type f \
+            \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) \
+            -exec cp {} release/ \;
+          windows="release/FunkForge-Native-${APP_VERSION}-Windows-x64-Setup.exe"
+          test -s "$windows" || { echo "::error::Missing Windows installer"; exit 1; }
+          compgen -G "release/FunkForge-Native-${APP_VERSION}-macOS-*.dmg" >/dev/null || { echo "::error::Missing macOS disk image"; exit 1; }
+          compgen -G "release/FunkForge-Native-${APP_VERSION}-Linux-*.AppImage" >/dev/null || { echo "::error::Missing Linux AppImage"; exit 1; }
+          (cd release && sha256sum -- * > SHA256SUMS.txt)
+          ls -lh release
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "FunkForge Native v${{ steps.version.outputs.version }}"
+          files: release/*
+          generate_release_notes: false
+          draft: false
+          prerelease: false
+          make_latest: false
+          body: |
+            ## FunkForge Native v${{ steps.version.outputs.version }}
+
+            This release is the **native C++20 / Qt desktop app**, not the earlier Electron edition. It includes a Windows installer, a macOS disk image, and a Linux AppImage. The packages are built and tested on their matching platforms with Qt runtime dependencies bundled.
+
+            ### Downloads
+            - **Windows x64:** `FunkForge-Native-${{ steps.version.outputs.version }}-Windows-x64-Setup.exe`
+            - **macOS:** open the attached disk image built for the architecture shown in its filename.
+            - **Linux x86_64:** `FunkForge-Native-${{ steps.version.outputs.version }}-Linux-x86_64.AppImage` (make executable with `chmod +x` before launching).
+            - `SHA256SUMS.txt` contains SHA-256 checksums for the installers.
+
+            The app browses truthful GameBanana metadata, securely downloads and extracts ZIP/ZIP64 mods, and includes library, settings, and update flows. These builds are unsigned; Windows SmartScreen or macOS Gatekeeper may ask you to approve the app on first launch.

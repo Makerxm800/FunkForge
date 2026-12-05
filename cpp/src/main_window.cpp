@@ -1079,7 +1079,7 @@ void MainWindow::openSettings() {
     layout->addWidget(updateStatus);
     connect(checkUpdates, &QPushButton::clicked, dialog, [this, checkUpdates, updateStatus] {
         checkUpdates->setEnabled(false);
-        updateStatus->setText(QStringLiteral("Checking the latest stable GitHub release…"));
+        updateStatus->setText(QStringLiteral("Checking the latest stable native release…"));
         client_->checkLatestRelease(applicationVersion());
     });
     connect(client_, &GameBananaClient::updateChecked, dialog,

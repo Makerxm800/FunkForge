@@ -29,6 +29,8 @@ add_executable(FunkForge
     src/gamebanana_client.cpp
     src/mod_info.h
     src/mod_info.cpp
+    src/release_info.h
+    src/release_info.cpp
     src/archive_utils.h
     src/archive_utils.cpp
 )
@@ -68,6 +70,14 @@ if(BUILD_TESTING)
     target_include_directories(mod_info_test PRIVATE src)
     target_link_libraries(mod_info_test PRIVATE Qt6::Core Qt6::Gui)
     add_test(NAME gamebanana_metadata_normalization COMMAND mod_info_test)
+
+    add_executable(release_info_test
+        tests/release_info_test.cpp
+        src/release_info.cpp
+    )
+    target_include_directories(release_info_test PRIVATE src)
+    target_link_libraries(release_info_test PRIVATE Qt6::Core)
+    add_test(NAME native_release_selection COMMAND release_info_test)
 endif()
 
 install(TARGETS FunkForge
