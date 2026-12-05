@@ -9,12 +9,15 @@
 #include <QPointer>
 
 class QComboBox;
+class QGraphicsOpacityEffect;
 class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPushButton;
+class QPropertyAnimation;
 class QStackedWidget;
 class QTimer;
+class QToolButton;
 
 namespace FunkForge {
 
@@ -30,6 +33,12 @@ private:
     void loadHistory();
     void appendRemoteRecords(const QJsonArray& records, bool more, const QString& error, bool append);
     void addCard(QListWidget* list, const ModInfo& item);
+    void configureModList(QListWidget* list);
+    void rebuildModList(QListWidget* list);
+    void setGridView(bool grid, bool persist = true);
+    void animatePageTransition();
+    void updateGameLaunchButton();
+    void launchGame();
     void openDetails(const ModInfo& item);
     void openSettings();
     void chooseModsFolder();
@@ -48,22 +57,31 @@ private:
     QListWidget* historyList_ = nullptr;
     QLineEdit* searchEdit_ = nullptr;
     QComboBox* sortCombo_ = nullptr;
+    QWidget* viewToggle_ = nullptr;
+    QToolButton* gridViewButton_ = nullptr;
+    QToolButton* listViewButton_ = nullptr;
+    QGraphicsOpacityEffect* pagesOpacity_ = nullptr;
+    QPropertyAnimation* pageTransition_ = nullptr;
     QLabel* resultsLabel_ = nullptr;
     QLabel* pageTitle_ = nullptr;
     QLabel* pageSubtitle_ = nullptr;
     QLabel* folderLabel_ = nullptr;
     QLabel* connectionLabel_ = nullptr;
     QPushButton* installedButton_ = nullptr;
+    QPushButton* launchGameButton_ = nullptr;
     QLabel* discoverEmpty_ = nullptr;
     QLabel* installedEmpty_ = nullptr;
     QLabel* historyEmpty_ = nullptr;
     QPushButton* loadMoreButton_ = nullptr;
     QTimer* searchTimer_ = nullptr;
     QString modsFolder_;
+    QString gameExe_;
     QString page_ = QStringLiteral("discover");
     QString query_;
     QString sort_ = QStringLiteral("downloads");
     int pageNumber_ = 1;
+    bool gridView_ = true;
+    bool animationsEnabled_ = true;
     bool moreResults_ = false;
     quint64 activeListRequest_ = 0;
     QMap<QString, QPixmap> imageCache_;

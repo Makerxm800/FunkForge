@@ -18,6 +18,8 @@ OutputBaseFilename=FunkForge-Native-{#AppVersion}-Windows-x64-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\..\..\assets\logo.ico
+UninstallDisplayIcon={app}\FunkForge.exe
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked

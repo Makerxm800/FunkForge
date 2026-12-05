@@ -1,14 +1,26 @@
 #include "main_window.h"
 
+#include <QAbstractAnimation>
+#include <QAbstractButton>
 #include <QApplication>
 #include <QButtonGroup>
+#include <QCheckBox>
 #include <QComboBox>
+#include <QGraphicsOpacityEffect>
+#include <QKeyEvent>
+#include <QPropertyAnimation>
+#include <QResizeEvent>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QSizePolicy>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QEasingCurve>
 #include <QDirIterator>
+#include <QEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -20,8 +32,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListView>
 #include <QListWidget>
 #include <QMessageBox>
 #include <QMouseEvent>
@@ -42,9 +56,10 @@
 #include <algorithm>
 #include <filesystem>
 #include <functional>
+#include <utility>
 
 #ifndef FUNKFORGE_VERSION
-#define FUNKFORGE_VERSION "2.1.0"
+#define FUNKFORGE_VERSION "2.2.0"
 #endif
 
 namespace FunkForge {
@@ -99,6 +114,30 @@ void clearLayout(QLayout* layout) {
     }
 }
 
+class CardPreview final : public QLabel {
+public:
+    explicit CardPreview(QWidget* parent = nullptr) : QLabel(parent) {}
+
+    void setCover(const QPixmap& pixmap) {
+        source_ = pixmap;
+        rescale();
+    }
+
+protected:
+    void resizeEvent(QResizeEvent* event) override {
+        QLabel::resizeEvent(event);
+        rescale();
+    }
+
+private:
+    void rescale() {
+        if (source_.isNull() || width() <= 0 || height() <= 0) return;
+        QLabel::setPixmap(source_.scaled(size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
+    }
+
+    QPixmap source_;
+};
+
 class ClickableCard final : public QFrame {
 public:
     explicit ClickableCard(QWidget* parent = nullptr) : QFrame(parent) {
@@ -133,12 +172,90 @@ protected:
     }
 };
 
+class ButtonMotionFilter final : public QObject {
+public:
+    explicit ButtonMotionFilter(std::function<bool()> enabled, QObject* parent = nullptr)
+        : QObject(parent), enabled_(std::move(enabled)) {}
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        auto* button = qobject_cast<QAbstractButton*>(watched);
+        if (!button) return QObject::eventFilter(watched, event);
+
+        bool pressed = false;
+        bool isButtonEvent = false;
+        if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease) {
+            const auto* mouse = static_cast<QMouseEvent*>(event);
+            if (mouse->button() != Qt::LeftButton) return QObject::eventFilter(watched, event);
+            pressed = event->type() == QEvent::MouseButtonPress;
+            isButtonEvent = true;
+        } else if (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) {
+            const auto* key = static_cast<QKeyEvent*>(event);
+            if (key->key() != Qt::Key_Space && key->key() != Qt::Key_Return && key->key() != Qt::Key_Enter) {
+                return QObject::eventFilter(watched, event);
+            }
+            pressed = event->type() == QEvent::KeyPress;
+            isButtonEvent = true;
+        }
+        if (!isButtonEvent) return QObject::eventFilter(watched, event);
+
+        auto* opacity = qobject_cast<QGraphicsOpacityEffect*>(button->graphicsEffect());
+        if (!enabled_() || !button->isEnabled()) {
+            if (opacity && opacity->objectName() == QStringLiteral("buttonPressOpacity")) {
+                button->setGraphicsEffect(nullptr);
+            }
+            return QObject::eventFilter(watched, event);
+        }
+        if (button->graphicsEffect() && !opacity) return QObject::eventFilter(watched, event);
+        if (!opacity) {
+            opacity = new QGraphicsOpacityEffect(button);
+            opacity->setObjectName(QStringLiteral("buttonPressOpacity"));
+            opacity->setOpacity(1.0);
+            button->setGraphicsEffect(opacity);
+        }
+
+        if (auto* previous = button->findChild<QPropertyAnimation*>(QStringLiteral("buttonMotionAnimation"))) {
+            previous->stop();
+            previous->deleteLater();
+        }
+        auto* animation = new QPropertyAnimation(opacity, "opacity", button);
+        animation->setObjectName(QStringLiteral("buttonMotionAnimation"));
+        animation->setDuration(pressed ? 85 : 120);
+        animation->setStartValue(opacity->opacity());
+        animation->setEndValue(pressed ? 0.78 : 1.0);
+        animation->setEasingCurve(QEasingCurve::OutCubic);
+        QObject::connect(animation, &QPropertyAnimation::finished, button,
+                         [button, opacity, animation, pressed] {
+            if (!pressed && button->graphicsEffect() == opacity
+                && opacity->objectName() == QStringLiteral("buttonPressOpacity")) {
+                button->setGraphicsEffect(nullptr);
+            }
+            animation->deleteLater();
+        });
+        animation->start();
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    std::function<bool()> enabled_;
+};
+
 QString releaseUrlFromMeta(const QJsonObject& metadata) {
     QString url = metadata.value(QStringLiteral("sourceUrl")).toString();
     if (url.startsWith(QStringLiteral("https://gamebanana.com/"))) return url;
     const QString id = metadata.value(QStringLiteral("sourceId")).toVariant().toString();
     if (id.isEmpty()) return {};
     return QStringLiteral("https://gamebanana.com/mods/%1").arg(id);
+}
+
+bool isLaunchableGamePath(const QString& path) {
+    if (path.isEmpty()) return false;
+    const QFileInfo info(path);
+    if (!info.exists()) return false;
+#if defined(Q_OS_MACOS) || defined(Q_OS_MAC)
+    if (info.isDir() && info.suffix().compare(QStringLiteral("app"), Qt::CaseInsensitive) == 0) return true;
+#endif
+    return info.isFile();
 }
 
 QStringList findLocalFiles(const QString& root, const QStringList& extensions, int maxDepth = 6) {
@@ -215,11 +332,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), client_(new GameB
     QCoreApplication::setApplicationName(QStringLiteral("FunkForge"));
     QSettings settings;
     modsFolder_ = settings.value(QStringLiteral("modsFolder"), QDir::home().filePath(QStringLiteral("FunkForgeMods"))).toString();
+    gameExe_ = settings.value(QStringLiteral("gameExe")).toString();
+    gridView_ = settings.value(QStringLiteral("gridView"), true).toBool();
+    animationsEnabled_ = settings.value(QStringLiteral("animationsEnabled"), true).toBool();
 
     setWindowTitle(QStringLiteral("FunkForge (Beta)"));
-    setMinimumSize(960, 640);
-    resize(1320, 860);
+    setWindowIcon(QIcon(QStringLiteral(":/icons/funkforge.png")));
+    setMinimumSize(920, 620);
+    resize(1360, 900);
     buildUi();
+    qApp->installEventFilter(new ButtonMotionFilter([this] { return animationsEnabled_; }, this));
     loadInstalled();
 
     connect(client_, &GameBananaClient::browseFinished, this,
@@ -264,7 +386,8 @@ QString MainWindow::applicationVersion() const { return QStringLiteral(FUNKFORGE
 
 void MainWindow::buildUi() {
     setStyleSheet(R"QSS(
-        QMainWindow, QWidget { background: #0c0e14; color: #eef0f8; font-family: "Segoe UI", "Inter", sans-serif; font-size: 13px; }
+        QMainWindow { background: #0c0e14; }
+        QWidget { color: #eef0f8; font-family: "Segoe UI", "Inter", sans-serif; font-size: 13px; }
         QWidget#root { background: #0c0e14; }
         QFrame#sidebar { background: #11141d; border-right: 1px solid #242837; }
         QLabel#brand { font-size: 21px; font-weight: 800; letter-spacing: -0.4px; color: #f4f3ff; }
@@ -273,9 +396,16 @@ void MainWindow::buildUi() {
         QPushButton#navButton { background: transparent; color: #9ba2b5; border: 0; border-radius: 10px; text-align: left; padding: 11px 13px; font-size: 14px; font-weight: 600; }
         QPushButton#navButton:hover { background: #1b1f2b; color: #f0effa; }
         QPushButton#navButton:checked { background: #25213d; color: #e5ddff; }
+        QPushButton#launchButton { background: #292442; color: #e5ddff; border: 1px solid #3b345f; border-radius: 10px; text-align: left; padding: 10px 12px; font-weight: 700; }
+        QPushButton#launchButton:hover { background: #352d58; border-color: #594a86; }
         QPushButton#smallButton, QToolButton#settingsButton { background: #1b1f2a; color: #c8cbd7; border: 1px solid #2b3040; border-radius: 9px; padding: 7px 11px; }
         QPushButton#smallButton:hover, QToolButton#settingsButton:hover { background: #282d3c; color: #fff; border-color: #484062; }
         QToolButton#settingsButton { padding: 0; font-size: 18px; font-weight: 600; }
+        QFrame#viewToggle { background: #141823; border: 1px solid #2a3040; border-radius: 10px; }
+        QToolButton#viewModeButton { background: transparent; color: #9299ac; border: 0; border-radius: 8px; padding: 7px 9px; font-size: 11px; font-weight: 650; }
+        QToolButton#viewModeButton:hover { background: #202432; color: #f0effa; }
+        QToolButton#viewModeButton:checked { background: #292442; color: #e5ddff; }
+        QToolButton#viewModeButton:checked:hover { background: #352d58; }
         QPushButton#primaryButton { background: #7658f6; color: white; border: 0; border-radius: 9px; padding: 10px 16px; font-weight: 700; }
         QPushButton#primaryButton:hover { background: #896eff; }
         QPushButton#primaryButton:disabled { background: #3b3d4d; color: #9296a8; }
@@ -285,14 +415,24 @@ void MainWindow::buildUi() {
         QLineEdit:focus, QComboBox:focus { border-color: #7658f6; }
         QComboBox::drop-down { border: 0; width: 26px; }
         QComboBox QAbstractItemView { background: #171b26; border: 1px solid #333849; selection-background-color: #373052; }
+        QCheckBox { color: #e4e6ef; spacing: 9px; }
+        QCheckBox::indicator { width: 17px; height: 17px; border: 1px solid #41485b; border-radius: 5px; background: #171b26; }
+        QCheckBox::indicator:hover { border-color: #7658f6; }
+        QCheckBox::indicator:checked { background: #7658f6; border-color: #7658f6; }
         QFrame#folderCard { background: #171b25; border: 1px solid #292f3e; border-radius: 12px; }
         QFrame#modCard { background: #131722; border: 1px solid #252b39; border-radius: 14px; }
         QFrame#modCard:hover { background: #181d2a; border-color: #4a426a; }
+        QFrame#settingsCard { background: #141823; border: 1px solid #292f3e; border-radius: 12px; }
+        QLabel#settingsSectionTitle { color: #f0f1f7; font-size: 14px; font-weight: 750; }
+        QLabel#settingsHelper { color: #8f96a9; font-size: 11px; }
         QLabel#cardTitle { font-size: 15px; font-weight: 700; color: #f0f1f7; }
         QLabel#cardStats { color: #afb4c4; font-size: 12px; }
         QLabel#badge { background: #25283a; color: #c6c9d8; border-radius: 6px; padding: 4px 7px; font-size: 10px; font-weight: 700; }
         QLabel#preview { background: #202433; border-radius: 9px; color: #989fb2; font-weight: 800; }
         QFrame#statChip { background: #171b26; border: 1px solid #292f3e; border-radius: 10px; }
+        QStackedWidget { background: transparent; border: 0; }
+        QScrollArea#settingsScroll { background: transparent; border: 0; }
+        QWidget#settingsContent { background: transparent; }
         QLabel#statIcon { color: #b9a9ff; font-size: 15px; }
         QLabel#statValue { color: #eef0f7; font-size: 13px; font-weight: 700; }
         QLabel#statCaption { color: #8c92a5; font-size: 11px; }
@@ -325,8 +465,15 @@ void MainWindow::buildUi() {
     sideLayout->setSpacing(14);
 
     auto* brandRow = new QHBoxLayout;
+    auto* brandIcon = makeLabel(QString());
+    brandIcon->setObjectName(QStringLiteral("brandIcon"));
+    brandIcon->setFixedSize(30, 30);
+    brandIcon->setPixmap(QPixmap(QStringLiteral(":/icons/funkforge.png"))
+                             .scaled(30, 30, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     auto* brand = makeLabel(QStringLiteral("FunkForge"), QStringLiteral("brand"));
     auto* beta = makeLabel(QStringLiteral("BETA"), QStringLiteral("betaPill"));
+    brandRow->addWidget(brandIcon);
+    brandRow->addSpacing(2);
     brandRow->addWidget(brand);
     brandRow->addWidget(beta, 0, Qt::AlignVCenter);
     brandRow->addStretch();
@@ -350,6 +497,13 @@ void MainWindow::buildUi() {
     connect(navGroup, &QButtonGroup::idClicked, this, [this](int id) {
         setPage(id == 1 ? QStringLiteral("installed") : id == 2 ? QStringLiteral("history") : QStringLiteral("discover"));
     });
+    launchGameButton_ = new QPushButton;
+    launchGameButton_->setObjectName(QStringLiteral("launchButton"));
+    launchGameButton_->setMinimumHeight(40);
+    launchGameButton_->setAccessibleName(QStringLiteral("Launch Friday Night Funkin' or set its path"));
+    sideLayout->addWidget(launchGameButton_);
+    connect(launchGameButton_, &QPushButton::clicked, this, [this] { launchGame(); });
+    updateGameLaunchButton();
 
     sideLayout->addStretch(1);
     auto* folderCard = new QFrame(sidebar);
@@ -399,8 +553,37 @@ void MainWindow::buildUi() {
     sortCombo_->addItem(QStringLiteral("Newest"), QStringLiteral("new"));
     sortCombo_->addItem(QStringLiteral("Recently updated"), QStringLiteral("updated"));
     sortCombo_->addItem(QStringLiteral("A → Z"), QStringLiteral("name"));
-    sortCombo_->setMinimumWidth(170);
+    sortCombo_->setMinimumWidth(160);
     toolbar->addWidget(sortCombo_);
+
+    viewToggle_ = new QFrame;
+    viewToggle_->setObjectName(QStringLiteral("viewToggle"));
+    auto* viewLayout = new QHBoxLayout(viewToggle_);
+    viewLayout->setContentsMargins(3, 3, 3, 3);
+    viewLayout->setSpacing(2);
+    auto* viewGroup = new QButtonGroup(viewToggle_);
+    viewGroup->setExclusive(true);
+    gridViewButton_ = new QToolButton(viewToggle_);
+    gridViewButton_->setObjectName(QStringLiteral("viewModeButton"));
+    gridViewButton_->setText(QStringLiteral("▦  Grid"));
+    gridViewButton_->setCheckable(true);
+    gridViewButton_->setChecked(gridView_);
+    gridViewButton_->setToolTip(QStringLiteral("Show mods as a responsive card grid"));
+    gridViewButton_->setAccessibleName(QStringLiteral("Grid view"));
+    viewGroup->addButton(gridViewButton_, 0);
+    viewLayout->addWidget(gridViewButton_);
+    listViewButton_ = new QToolButton(viewToggle_);
+    listViewButton_->setObjectName(QStringLiteral("viewModeButton"));
+    listViewButton_->setText(QStringLiteral("☰  List"));
+    listViewButton_->setCheckable(true);
+    listViewButton_->setChecked(!gridView_);
+    listViewButton_->setToolTip(QStringLiteral("Show mods in a compact list"));
+    listViewButton_->setAccessibleName(QStringLiteral("List view"));
+    viewGroup->addButton(listViewButton_, 1);
+    viewLayout->addWidget(listViewButton_);
+    toolbar->addWidget(viewToggle_);
+    connect(viewGroup, &QButtonGroup::idClicked, this, [this](int id) { setGridView(id == 0); });
+
     auto* settingsButton = new QToolButton;
     settingsButton->setObjectName(QStringLiteral("settingsButton"));
     settingsButton->setText(QStringLiteral("⚙"));
@@ -421,6 +604,10 @@ void MainWindow::buildUi() {
     mainLayout->addLayout(pageHeading);
 
     pages_ = new QStackedWidget(main);
+    pagesOpacity_ = new QGraphicsOpacityEffect(pages_);
+    pagesOpacity_->setOpacity(1.0);
+    pages_->setGraphicsEffect(pagesOpacity_);
+    pageTransition_ = new QPropertyAnimation(pagesOpacity_, "opacity", this);
     auto* discoverPage = new QWidget;
     auto* discoverLayout = new QVBoxLayout(discoverPage);
     discoverLayout->setContentsMargins(0, 0, 0, 0);
@@ -429,7 +616,7 @@ void MainWindow::buildUi() {
     resultsLabel_->setStyleSheet(QStringLiteral("color:#9198ab;font-size:12px;"));
     discoverLayout->addWidget(resultsLabel_);
     discoverList_ = new QListWidget;
-    discoverList_->setSpacing(9);
+    configureModList(discoverList_);
     discoverList_->setSelectionMode(QAbstractItemView::NoSelection);
     discoverList_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     discoverLayout->addWidget(discoverList_, 1);
@@ -453,7 +640,7 @@ void MainWindow::buildUi() {
     auto* installedLayout = new QVBoxLayout(installedPage);
     installedLayout->setContentsMargins(0, 0, 0, 0);
     installedList_ = new QListWidget;
-    installedList_->setSpacing(9);
+    configureModList(installedList_);
     installedList_->setSelectionMode(QAbstractItemView::NoSelection);
     installedList_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     installedEmpty_ = makeLabel(QStringLiteral("Your library is empty. Browse Discover to find a mod."));
@@ -516,6 +703,98 @@ void MainWindow::buildUi() {
     updateFolderLabel();
 }
 
+void MainWindow::configureModList(QListWidget* list) {
+    if (!list) return;
+    list->setViewMode(gridView_ ? QListView::IconMode : QListView::ListMode);
+    list->setFlow(gridView_ ? QListView::LeftToRight : QListView::TopToBottom);
+    list->setWrapping(gridView_);
+    list->setResizeMode(QListView::Adjust);
+    list->setMovement(QListView::Static);
+    list->setUniformItemSizes(true);
+    list->setWordWrap(gridView_);
+    list->setSpacing(gridView_ ? 10 : 9);
+    list->setGridSize(gridView_ ? QSize(320, 310) : QSize());
+}
+
+void MainWindow::rebuildModList(QListWidget* list) {
+    if (!list) return;
+    const int scrollPosition = list->verticalScrollBar()->value();
+    QVector<ModInfo> models;
+    models.reserve(list->count());
+    for (int index = 0; index < list->count(); ++index) {
+        models.push_back(list->item(index)->data(Qt::UserRole).value<ModInfo>());
+    }
+    list->clear();
+    configureModList(list);
+    for (const ModInfo& model : models) addCard(list, model);
+    list->verticalScrollBar()->setValue(scrollPosition);
+}
+
+void MainWindow::setGridView(bool grid, bool persist) {
+    const bool changed = gridView_ != grid;
+    gridView_ = grid;
+    if (gridViewButton_) gridViewButton_->setChecked(gridView_);
+    if (listViewButton_) listViewButton_->setChecked(!gridView_);
+    if (persist) {
+        QSettings settings;
+        settings.setValue(QStringLiteral("gridView"), gridView_);
+    }
+    if (!changed) return;
+
+    rebuildModList(discoverList_);
+    rebuildModList(installedList_);
+    if (page_ == QStringLiteral("discover") || page_ == QStringLiteral("installed")) animatePageTransition();
+}
+
+void MainWindow::animatePageTransition() {
+    if (!pagesOpacity_ || !pageTransition_) return;
+    pageTransition_->stop();
+    if (!animationsEnabled_) {
+        pagesOpacity_->setOpacity(1.0);
+        return;
+    }
+    pagesOpacity_->setOpacity(0.62);
+    pageTransition_->setDuration(220);
+    pageTransition_->setStartValue(0.62);
+    pageTransition_->setEndValue(1.0);
+    pageTransition_->setEasingCurve(QEasingCurve::OutCubic);
+    pageTransition_->start();
+}
+
+void MainWindow::updateGameLaunchButton() {
+    if (!launchGameButton_) return;
+    if (isLaunchableGamePath(gameExe_)) {
+        launchGameButton_->setText(QStringLiteral("▶  Launch game"));
+        launchGameButton_->setToolTip(gameExe_);
+    } else {
+        launchGameButton_->setText(QStringLiteral("＋  Set up launch"));
+        launchGameButton_->setToolTip(QStringLiteral("Choose the optional game executable in Settings."));
+    }
+}
+
+void MainWindow::launchGame() {
+    if (!isLaunchableGamePath(gameExe_)) {
+        openSettings();
+        return;
+    }
+
+    QString program = gameExe_;
+    QStringList arguments;
+#if defined(Q_OS_MACOS) || defined(Q_OS_MAC)
+    if (QFileInfo(gameExe_).isDir()) {
+        program = QStringLiteral("/usr/bin/open");
+        arguments.push_back(gameExe_);
+    }
+#endif
+    if (!QProcess::startDetached(program, arguments, QFileInfo(gameExe_).absolutePath())) {
+        QMessageBox::warning(this, QStringLiteral("Couldn’t launch the game"),
+                             QStringLiteral("Check that the game path is correct and that the executable can be started."));
+        return;
+    }
+    recordHistory(QStringLiteral("launch"), QStringLiteral("Friday Night Funkin’"), gameExe_);
+    updateConnection(QStringLiteral("Launched Friday Night Funkin’"));
+}
+
 void MainWindow::setPage(const QString& page) {
     page_ = page;
     if (page == QStringLiteral("history")) {
@@ -524,6 +803,7 @@ void MainWindow::setPage(const QString& page) {
         pageSubtitle_->setText(QStringLiteral("Your local installs and library changes, newest first."));
         searchEdit_->hide();
         sortCombo_->hide();
+        viewToggle_->hide();
         loadMoreButton_->hide();
         loadHistory();
     } else if (page == QStringLiteral("installed")) {
@@ -533,6 +813,7 @@ void MainWindow::setPage(const QString& page) {
         searchEdit_->show();
         searchEdit_->setPlaceholderText(QStringLiteral("Filter your installed mods…"));
         sortCombo_->hide();
+        viewToggle_->show();
         loadMoreButton_->hide();
         loadInstalled();
     } else {
@@ -543,8 +824,10 @@ void MainWindow::setPage(const QString& page) {
         searchEdit_->show();
         searchEdit_->setPlaceholderText(QStringLiteral("Search mods, tools, sounds…"));
         sortCombo_->show();
+        viewToggle_->show();
         loadDiscover(true);
     }
+    animatePageTransition();
 }
 
 void MainWindow::loadDiscover(bool reset) {
@@ -602,22 +885,40 @@ void MainWindow::appendRemoteRecords(const QJsonArray& records, bool more, const
 
 void MainWindow::addCard(QListWidget* list, const ModInfo& item) {
     auto* row = new QListWidgetItem(list);
-    row->setSizeHint(QSize(0, 124));
+    row->setData(Qt::UserRole, QVariant::fromValue(item));
+    row->setSizeHint(gridView_ ? QSize(308, 300) : QSize(0, 124));
     auto* card = new ClickableCard(list);
-    auto* layout = new QHBoxLayout(card);
-    layout->setContentsMargins(12, 10, 14, 10);
-    layout->setSpacing(14);
 
-    auto* preview = makeLabel(QStringLiteral("FNF"), QStringLiteral("preview"));
+    QHBoxLayout* rowLayout = nullptr;
+    QVBoxLayout* gridLayout = nullptr;
+    if (gridView_) {
+        gridLayout = new QVBoxLayout(card);
+        gridLayout->setContentsMargins(11, 11, 11, 12);
+        gridLayout->setSpacing(9);
+    } else {
+        rowLayout = new QHBoxLayout(card);
+        rowLayout->setContentsMargins(12, 10, 14, 10);
+        rowLayout->setSpacing(14);
+    }
+
+    auto* preview = new CardPreview;
+    preview->setTextFormat(Qt::PlainText);
+    preview->setText(QStringLiteral("FNF"));
     preview->setObjectName(QStringLiteral("preview"));
     preview->setAlignment(Qt::AlignCenter);
-    preview->setFixedSize(158, 102);
+    if (gridView_) {
+        preview->setMinimumWidth(0);
+        preview->setFixedHeight(132);
+        preview->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    } else {
+        preview->setFixedSize(158, 102);
+    }
     if (!item.local && !item.images.isEmpty()) {
         const QString url = item.images.first();
         preview->setProperty("imageUrl", url);
         if (imageCache_.contains(url)) {
             preview->setText(QString());
-            preview->setPixmap(imageCache_.value(url).scaled(preview->size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
+            preview->setCover(imageCache_.value(url));
         } else {
             loadImage(url);
         }
@@ -626,19 +927,24 @@ void MainWindow::addCard(QListWidget* list, const ModInfo& item) {
         QPixmap pixmap(item.previewPath);
         if (!pixmap.isNull()) {
             preview->setText(QString());
-            preview->setPixmap(pixmap.scaled(preview->size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
+            preview->setCover(pixmap);
         }
     } else {
         preview->setText(item.name.left(2).toUpper());
     }
-    layout->addWidget(preview, 0, Qt::AlignVCenter);
+    preview->setToolTip(item.name);
+    if (gridLayout) gridLayout->addWidget(preview);
+    else rowLayout->addWidget(preview, 0, Qt::AlignVCenter);
 
     auto* details = new QVBoxLayout;
     details->setContentsMargins(0, 0, 0, 0);
-    details->setSpacing(7);
+    details->setSpacing(gridView_ ? 6 : 7);
     auto* titleRow = new QHBoxLayout;
+    titleRow->setSpacing(6);
     auto* title = makeLabel(item.name, QStringLiteral("cardTitle"));
-    title->setWordWrap(false);
+    title->setWordWrap(gridView_);
+    title->setMinimumWidth(0);
+    title->setToolTip(item.name);
     title->setTextInteractionFlags(Qt::TextSelectableByMouse);
     titleRow->addWidget(title, 1);
     if (item.official) {
@@ -665,10 +971,32 @@ void MainWindow::addCard(QListWidget* list, const ModInfo& item) {
         engine->setStyleSheet(QStringLiteral("color:#81899e;font-size:11px;"));
         details->addWidget(engine);
     }
-    layout->addLayout(details, 1);
+    if (gridLayout) gridLayout->addLayout(details, 1);
+    else rowLayout->addLayout(details, 1);
+
+    card->setAccessibleName(item.name);
     card->activated = [this, item] { openDetails(item); };
     card->enableChildClicks();
     list->setItemWidget(row, card);
+
+    const int cardIndex = list->count();
+    if (animationsEnabled_ && cardIndex <= 10) {
+        auto* opacity = new QGraphicsOpacityEffect(card);
+        opacity->setOpacity(0.0);
+        card->setGraphicsEffect(opacity);
+        auto* entrance = new QPropertyAnimation(opacity, "opacity", card);
+        entrance->setDuration(190);
+        entrance->setStartValue(0.0);
+        entrance->setEndValue(1.0);
+        entrance->setEasingCurve(QEasingCurve::OutCubic);
+        const int delayMs = qMin((cardIndex - 1) * 14, 110);
+        QTimer::singleShot(delayMs, card, [card, opacity, entrance] {
+            QObject::connect(entrance, &QPropertyAnimation::finished, card, [card, opacity] {
+                if (card->graphicsEffect() == opacity) card->setGraphicsEffect(nullptr);
+            });
+            entrance->start(QAbstractAnimation::DeleteWhenStopped);
+        });
+    }
 }
 
 void MainWindow::loadInstalled() {
@@ -1031,52 +1359,148 @@ void MainWindow::openDetails(const ModInfo& item) {
 void MainWindow::openSettings() {
     auto* dialog = new QDialog(this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setWindowTitle(QStringLiteral("Settings"));
-    dialog->resize(560, 390);
-    auto* layout = new QVBoxLayout(dialog);
-    layout->setContentsMargins(24, 22, 24, 20);
-    layout->setSpacing(14);
+    dialog->setWindowTitle(QStringLiteral("FunkForge Settings"));
+    dialog->setWindowIcon(windowIcon());
+    dialog->setObjectName(QStringLiteral("settingsDialog"));
+    dialog->setMinimumSize(620, 560);
+    dialog->resize(680, 620);
 
+    auto* layout = new QVBoxLayout(dialog);
+    layout->setContentsMargins(22, 20, 22, 18);
+    layout->setSpacing(12);
+
+    auto* header = new QHBoxLayout;
+    auto* icon = makeLabel(QString());
+    icon->setPixmap(QPixmap(QStringLiteral(":/icons/funkforge.png"))
+                        .scaled(42, 42, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    icon->setFixedSize(42, 42);
+    header->addWidget(icon, 0, Qt::AlignTop);
+    auto* headerText = new QVBoxLayout;
+    headerText->setSpacing(3);
     auto* heading = makeLabel(QStringLiteral("Settings"));
     heading->setStyleSheet(QStringLiteral("font-size:22px;font-weight:800;"));
-    layout->addWidget(heading);
-    auto* intro = makeLabel(QStringLiteral("A few focused controls for your FunkForge library."));
+    headerText->addWidget(heading);
+    auto* intro = makeLabel(QStringLiteral("Make FunkForge feel right and keep your library organized."));
     intro->setStyleSheet(QStringLiteral("color:#9299ac;"));
-    layout->addWidget(intro);
+    headerText->addWidget(intro);
+    header->addLayout(headerText, 1);
+    layout->addLayout(header);
 
-    auto* folderTitle = makeLabel(QStringLiteral("Mods folder"));
-    folderTitle->setStyleSheet(QStringLiteral("font-size:14px;font-weight:700;"));
-    layout->addWidget(folderTitle);
-    auto* folderRow = new QHBoxLayout;
-    auto* folderEdit = new QLineEdit(modsFolder_);
+    auto* settingsScroll = new QScrollArea(dialog);
+    settingsScroll->setObjectName(QStringLiteral("settingsScroll"));
+    settingsScroll->setFrameShape(QFrame::NoFrame);
+    settingsScroll->setWidgetResizable(true);
+    settingsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto* settingsContent = new QWidget(settingsScroll);
+    settingsContent->setObjectName(QStringLiteral("settingsContent"));
+    auto* sections = new QVBoxLayout(settingsContent);
+    sections->setContentsMargins(0, 0, 0, 0);
+    sections->setSpacing(12);
+    settingsScroll->setWidget(settingsContent);
+    layout->addWidget(settingsScroll, 1);
+
+    auto* libraryCard = new QFrame(settingsContent);
+    libraryCard->setObjectName(QStringLiteral("settingsCard"));
+    auto* libraryLayout = new QVBoxLayout(libraryCard);
+    libraryLayout->setContentsMargins(15, 13, 15, 13);
+    libraryLayout->setSpacing(8);
+    auto* libraryTitle = makeLabel(QStringLiteral("Library"), QStringLiteral("settingsSectionTitle"));
+    libraryLayout->addWidget(libraryTitle);
+    auto* folderEdit = new QLineEdit(modsFolder_, libraryCard);
     folderEdit->setToolTip(modsFolder_);
+    auto* folderRow = new QHBoxLayout;
+    folderRow->setSpacing(8);
+    auto* folderLabel = makeLabel(QStringLiteral("Mods folder"));
+    folderLabel->setMinimumWidth(92);
+    folderRow->addWidget(folderLabel);
     folderRow->addWidget(folderEdit, 1);
-    auto* browse = new QPushButton(QStringLiteral("Browse…"));
+    auto* browse = new QPushButton(QStringLiteral("Browse…"), libraryCard);
     browse->setObjectName(QStringLiteral("quietButton"));
     folderRow->addWidget(browse);
-    layout->addLayout(folderRow);
+    libraryLayout->addLayout(folderRow);
+    auto* folderHelp = makeLabel(QStringLiteral("Installed mods live here. Changing the folder does not move existing files."), QStringLiteral("settingsHelper"));
+    folderHelp->setWordWrap(true);
+    libraryLayout->addWidget(folderHelp);
     connect(browse, &QPushButton::clicked, dialog, [dialog, folderEdit] {
         const QString selected = QFileDialog::getExistingDirectory(dialog, QStringLiteral("Choose your Mods folder"), folderEdit->text());
         if (!selected.isEmpty()) folderEdit->setText(QDir::cleanPath(selected));
     });
-    auto* folderHelp = makeLabel(QStringLiteral("Installed mods are stored here. Choosing a different folder does not move existing files."));
-    folderHelp->setWordWrap(true);
-    folderHelp->setStyleSheet(QStringLiteral("color:#8b92a5;font-size:11px;"));
-    layout->addWidget(folderHelp);
 
+    auto* gameRow = new QHBoxLayout;
+    gameRow->setSpacing(8);
+    auto* gameLabel = makeLabel(QStringLiteral("Game executable"));
+    gameLabel->setMinimumWidth(92);
+    gameRow->addWidget(gameLabel);
+    auto* gameExeEdit = new QLineEdit(gameExe_, libraryCard);
+    gameExeEdit->setPlaceholderText(QStringLiteral("Not set (optional)"));
+    gameExeEdit->setToolTip(QStringLiteral("Optional: launch Friday Night Funkin’ from FunkForge."));
+    gameRow->addWidget(gameExeEdit, 1);
+    auto* gameBrowse = new QPushButton(QStringLiteral("Browse…"), libraryCard);
+    gameBrowse->setObjectName(QStringLiteral("quietButton"));
+    gameRow->addWidget(gameBrowse);
+    libraryLayout->addLayout(gameRow);
+    auto* gameHelp = makeLabel(QStringLiteral("Optional — lets you start Friday Night Funkin’ without leaving the app."), QStringLiteral("settingsHelper"));
+    gameHelp->setWordWrap(true);
+    libraryLayout->addWidget(gameHelp);
+    sections->addWidget(libraryCard);
+    connect(gameBrowse, &QPushButton::clicked, dialog, [dialog, gameExeEdit] {
+#if defined(Q_OS_WIN)
+        const QString filter = QStringLiteral("Windows applications (*.exe);;All files (*)");
+#elif defined(Q_OS_MACOS) || defined(Q_OS_MAC)
+        const QString filter = QStringLiteral("Applications (*.app);;All files (*)");
+#else
+        const QString filter = QStringLiteral("Executable files (*);;All files (*)");
+#endif
+        const QString selected = QFileDialog::getOpenFileName(dialog, QStringLiteral("Choose Friday Night Funkin’"),
+                                                               gameExeEdit->text(), filter);
+        if (!selected.isEmpty()) gameExeEdit->setText(QDir::cleanPath(selected));
+    });
+
+    auto* appearanceCard = new QFrame(settingsContent);
+    appearanceCard->setObjectName(QStringLiteral("settingsCard"));
+    auto* appearanceLayout = new QVBoxLayout(appearanceCard);
+    appearanceLayout->setContentsMargins(15, 13, 15, 13);
+    appearanceLayout->setSpacing(7);
+    appearanceLayout->addWidget(makeLabel(QStringLiteral("Appearance & motion"), QStringLiteral("settingsSectionTitle")));
+    auto* appearanceHelp = makeLabel(QStringLiteral("Choose how your mods are arranged and how much motion the app uses."), QStringLiteral("settingsHelper"));
+    appearanceHelp->setWordWrap(true);
+    appearanceLayout->addWidget(appearanceHelp);
+    auto* viewRow = new QHBoxLayout;
+    auto* viewLabel = makeLabel(QStringLiteral("Default mod view"));
+    viewRow->addWidget(viewLabel, 1);
+    auto* viewMode = new QComboBox(appearanceCard);
+    viewMode->addItem(QStringLiteral("Grid cards"), true);
+    viewMode->addItem(QStringLiteral("List rows"), false);
+    viewMode->setCurrentIndex(gridView_ ? 0 : 1);
+    viewMode->setMinimumWidth(150);
+    viewMode->setToolTip(QStringLiteral("You can also switch Grid/List from the toolbar at any time."));
+    viewRow->addWidget(viewMode);
+    appearanceLayout->addLayout(viewRow);
+    auto* animations = new QCheckBox(QStringLiteral("Enable smooth animations"), appearanceCard);
+    animations->setChecked(animationsEnabled_);
+    animations->setToolTip(QStringLiteral("Animate page changes, card entrances and button feedback."));
+    appearanceLayout->addWidget(animations);
+    auto* motionHelp = makeLabel(QStringLiteral("Turn this off to reduce motion. Your choice is saved on this device."), QStringLiteral("settingsHelper"));
+    motionHelp->setWordWrap(true);
+    appearanceLayout->addWidget(motionHelp);
+    sections->addWidget(appearanceCard);
+
+    auto* updatesCard = new QFrame(settingsContent);
+    updatesCard->setObjectName(QStringLiteral("settingsCard"));
+    auto* updatesLayout = new QVBoxLayout(updatesCard);
+    updatesLayout->setContentsMargins(15, 13, 15, 13);
+    updatesLayout->setSpacing(8);
     auto* updateRow = new QHBoxLayout;
-    auto* updateLabel = makeLabel(QStringLiteral("App updates"));
-    updateLabel->setStyleSheet(QStringLiteral("font-size:14px;font-weight:700;"));
-    updateRow->addWidget(updateLabel);
-    updateRow->addStretch();
-    auto* checkUpdates = new QPushButton(QStringLiteral("Check for updates"));
+    updateRow->addWidget(makeLabel(QStringLiteral("App updates"), QStringLiteral("settingsSectionTitle")), 1);
+    auto* checkUpdates = new QPushButton(QStringLiteral("Check for updates"), updatesCard);
     checkUpdates->setObjectName(QStringLiteral("quietButton"));
     updateRow->addWidget(checkUpdates);
-    layout->addLayout(updateRow);
-    auto* updateStatus = makeLabel(QStringLiteral("Current version: v%1").arg(applicationVersion()));
-    updateStatus->setStyleSheet(QStringLiteral("color:#8b92a5;font-size:11px;"));
+    updatesLayout->addLayout(updateRow);
+    auto* updateStatus = makeLabel(QStringLiteral("Current version: v%1").arg(applicationVersion()), QStringLiteral("settingsHelper"));
     updateStatus->setWordWrap(true);
-    layout->addWidget(updateStatus);
+    updatesLayout->addWidget(updateStatus);
+    sections->addWidget(updatesCard);
+
     connect(checkUpdates, &QPushButton::clicked, dialog, [this, checkUpdates, updateStatus] {
         checkUpdates->setEnabled(false);
         updateStatus->setText(QStringLiteral("Checking the latest stable native release…"));
@@ -1111,16 +1535,19 @@ void MainWindow::openSettings() {
                 QDesktopServices::openUrl(QUrl(releaseUrl));
             }
         } else if (latestParts == currentParts) {
-            updateStatus->setText(QStringLiteral("You’re using the latest stable version (v%1). ").arg(latest));
+            updateStatus->setText(QStringLiteral("You’re using the latest stable version (v%1).").arg(latest));
         } else {
-            updateStatus->setText(QStringLiteral("This build is newer than the latest published release (v%1). ").arg(latest));
+            updateStatus->setText(QStringLiteral("This build is newer than the latest published release (v%1).").arg(latest));
         }
     });
 
-    layout->addStretch(1);
+    sections->addStretch(1);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, dialog);
+    if (QPushButton* save = buttons->button(QDialogButtonBox::Save)) save->setObjectName(QStringLiteral("primaryButton"));
+    if (QPushButton* cancel = buttons->button(QDialogButtonBox::Cancel)) cancel->setObjectName(QStringLiteral("quietButton"));
     layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, dialog, [this, dialog, folderEdit] {
+    connect(buttons, &QDialogButtonBox::accepted, dialog,
+            [this, dialog, folderEdit, gameExeEdit, viewMode, animations] {
         const QString enteredPath = folderEdit->text().trimmed();
         if (enteredPath.isEmpty()) {
             QMessageBox::warning(dialog, QStringLiteral("Invalid folder"), QStringLiteral("Choose a folder that FunkForge can create or access."));
@@ -1131,12 +1558,44 @@ void MainWindow::openSettings() {
             QMessageBox::warning(dialog, QStringLiteral("Invalid folder"), QStringLiteral("Choose a folder that FunkForge can create or access."));
             return;
         }
+        const QString enteredGamePath = gameExeEdit->text().trimmed();
+        if (!enteredGamePath.isEmpty() && !isLaunchableGamePath(enteredGamePath)) {
+            QMessageBox::warning(dialog, QStringLiteral("Invalid game executable"),
+                                 QStringLiteral("Choose an existing game executable or clear the field to leave game launch unset."));
+            return;
+        }
+        const QString gamePath = enteredGamePath.isEmpty() ? QString() : QDir::cleanPath(enteredGamePath);
+        const bool folderChanged = modsFolder_ != path;
+        const bool gamePathChanged = gameExe_ != gamePath;
         modsFolder_ = path;
+        gameExe_ = gamePath;
+        animationsEnabled_ = animations->isChecked();
         QSettings settings;
         settings.setValue(QStringLiteral("modsFolder"), modsFolder_);
+        settings.setValue(QStringLiteral("gameExe"), gameExe_);
+        settings.setValue(QStringLiteral("animationsEnabled"), animationsEnabled_);
         updateFolderLabel();
-        recordHistory(QStringLiteral("settings"), QStringLiteral("Mods folder"), modsFolder_);
-        loadInstalled();
+        updateGameLaunchButton();
+        setGridView(viewMode->currentData().toBool());
+        if (!animationsEnabled_) {
+            if (pageTransition_) pageTransition_->stop();
+            if (pagesOpacity_) pagesOpacity_->setOpacity(1.0);
+            const auto buttonsInApp = findChildren<QAbstractButton*>();
+            for (QAbstractButton* button : buttonsInApp) {
+                auto* effect = qobject_cast<QGraphicsOpacityEffect*>(button->graphicsEffect());
+                if (effect && effect->objectName() == QStringLiteral("buttonPressOpacity")) {
+                    button->setGraphicsEffect(nullptr);
+                }
+            }
+        }
+        if (folderChanged) {
+            recordHistory(QStringLiteral("settings"), QStringLiteral("Mods folder"), modsFolder_);
+            loadInstalled();
+        }
+        if (gamePathChanged) {
+            recordHistory(QStringLiteral("settings"), QStringLiteral("Game executable"),
+                          gameExe_.isEmpty() ? QStringLiteral("Cleared") : gameExe_);
+        }
         dialog->accept();
     });
     connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
@@ -1182,7 +1641,11 @@ void MainWindow::applyImage(const QString& url, const QPixmap& pixmap) {
     for (QLabel* label : labels) {
         if (label->property("imageUrl").toString() != url) continue;
         label->setText(QString());
-        label->setPixmap(pixmap.scaled(label->size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
+        if (auto* preview = dynamic_cast<CardPreview*>(label)) {
+            preview->setCover(pixmap);
+        } else {
+            label->setPixmap(pixmap.scaled(label->size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
+        }
     }
 }
 

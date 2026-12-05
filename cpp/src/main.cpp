@@ -2,10 +2,11 @@
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QIcon>
 #include <QStyleFactory>
 
 #ifndef FUNKFORGE_VERSION
-#define FUNKFORGE_VERSION "2.1.0"
+#define FUNKFORGE_VERSION "2.2.0"
 #endif
 
 int main(int argc, char* argv[]) {
@@ -14,6 +15,7 @@ int main(int argc, char* argv[]) {
     QCoreApplication::setApplicationName(QStringLiteral("FunkForge"));
     QCoreApplication::setApplicationVersion(QStringLiteral(FUNKFORGE_VERSION));
     QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+    app.setWindowIcon(QIcon(QStringLiteral(":/icons/funkforge.png")));
     app.setQuitOnLastWindowClosed(true);
 
     FunkForge::MainWindow window;

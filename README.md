@@ -7,7 +7,7 @@
 **A modern desktop app for browsing, installing and managing Friday Night Funkin' mods.**
 
 [![Latest release](https://img.shields.io/badge/release-v2.0.2-blue.svg)](https://github.com/Makerxm800/FunkForge/releases)
-[![Native release](https://img.shields.io/badge/native%20release-v2.1.0-blue.svg)](https://github.com/Makerxm800/FunkForge/releases/tag/native-v2.1.0)
+[![Native release](https://img.shields.io/badge/native%20release-v2.2.0-blue.svg)](https://github.com/Makerxm800/FunkForge/releases/tag/native-v2.2.0)
 [![C++](https://img.shields.io/badge/C%2B%2B-20-00599C.svg?logo=cplusplus)](https://isocpp.org/)
 [![Qt](https://img.shields.io/badge/Qt-6-41CD52.svg?logo=qt)](https://www.qt.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](License)
@@ -29,7 +29,7 @@ API returns, and safely installs the selected download into your library.
 No hunting through game folders. No manual unzipping. Pick a file, review what
 will be installed, and FunkForge handles the verified download and extraction.
 
-> **Native v2.1.0 is released** for Windows x64, Apple Silicon Macs, and Linux
+> **Native v2.2.0 is released** for Windows x64, Apple Silicon Macs, and Linux
 > x86_64. The older v2.0.2 Electron edition remains available separately; its
 > browser preview can still be run with `npm run preview`. The original
 > Python/tkinter app remains in `legacy/python/` for reference.
@@ -38,14 +38,14 @@ will be installed, and FunkForge handles the verified download and extraction.
 
 ## 📦 Download
 
-Download the **[native C++/Qt v2.1.0 release](https://github.com/Makerxm800/FunkForge/releases/tag/native-v2.1.0)**:
+Download the **[native C++/Qt v2.2.0 release](https://github.com/Makerxm800/FunkForge/releases/tag/native-v2.2.0)**:
 
 | Platform | File | What to do |
 |---|---|---|
-| **Windows 10/11 x64** | `FunkForge-Native-2.1.0-Windows-x64-Setup.exe` | Run the installer |
-| **macOS (Apple Silicon)** | `FunkForge-Native-2.1.0-macOS-arm64.dmg` | Open the DMG and drag FunkForge to Applications |
-| **Linux x86_64** | `FunkForge-Native-2.1.0-Linux-x86_64.AppImage` | `chmod +x` the file, then launch it |
-| **macOS (Intel)** | Not included in native v2.1.0 | The previous Electron release includes an Intel Mac build. |
+| **Windows 10/11 x64** | `FunkForge-Native-2.2.0-Windows-x64-Setup.exe` | Run the installer |
+| **macOS (Apple Silicon)** | `FunkForge-Native-2.2.0-macOS-arm64.dmg` | Open the DMG and drag FunkForge to Applications |
+| **Linux x86_64** | `FunkForge-Native-2.2.0-Linux-x86_64.AppImage` | `chmod +x` the file, then launch it |
+| **macOS (Intel)** | Not included in native v2.2.0 | The previous Electron release includes an Intel Mac build. |
 
 The release also includes `SHA256SUMS.txt` for verifying the installer downloads.
 The previous **[Electron v2.0.2 release](https://github.com/Makerxm800/FunkForge/releases/tag/v2.0.2)** is still available separately, including its Windows portable and Intel Mac builds.
@@ -75,11 +75,14 @@ The previous **[Electron v2.0.2 release](https://github.com/Makerxm800/FunkForge
 ### 📁 Installed
 - Review your library, folder size, original download name, and install date
 - Open a mod's folder or source page, launch a detected executable, or remove the install
+- Optionally set Friday Night Funkin's executable and launch the game from the sidebar
 - Files-only mods are clearly distinguished from standalone games
 
 ### 🎨 Interface
-- Compact left-side navigation for Discover, Installed, and Activity
-- Settings opens from a small gear button and stays out of the way until needed
+- Responsive mod cards with a persistent Grid / List switch on Discover and Installed
+- Settings covers the Mods folder, optional game path, default layout, motion preference, and updates
+- Smooth page transitions, card entrances, and button feedback—with an option to reduce motion
+- Packaged FunkForge icon for the window, taskbar, installer, and app bundle
 - Native Qt widgets, keyboard focus, accessible labels, and clear loading/error states
 
 ### 🔄 Updates
@@ -102,6 +105,7 @@ The current C++ app keeps the selected folder visible at the bottom of the sideb
 │  ⌕  Discover       │
 │  ▣  Installed · 3  │
 │  ◷  Activity       │
+│  ＋  Set up launch  │
 │                    │
 │  📁 MODS FOLDER    │
 │  ~/FunkForgeMods   │
@@ -189,7 +193,7 @@ npm run dist:linux # previous Electron AppImage + deb
 ```
 
 The native C++/Qt installers are published separately as
-**[native-v2.1.0](https://github.com/Makerxm800/FunkForge/releases/tag/native-v2.1.0)**.
+**[native-v2.2.0](https://github.com/Makerxm800/FunkForge/releases/tag/native-v2.2.0)**.
 The v2.0.2 installers remain the previous Electron edition; the two releases
 are clearly labeled and use independent update checks.
 
@@ -210,4 +214,4 @@ respective creators.
 
 **MIT** — free to use, modify and share. See [License](License).
 
-**FunkForge Native v2.1.0 · built with C++20 and Qt 6.9.2** 🎤🔥
+**FunkForge Native v2.2.0 · built with C++20 and Qt 6.9.2** 🎤🔥

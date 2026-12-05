@@ -26,7 +26,7 @@
 #include <memory>
 
 #ifndef FUNKFORGE_VERSION
-#define FUNKFORGE_VERSION "2.1.0"
+#define FUNKFORGE_VERSION "2.2.0"
 #endif
 
 namespace FunkForge {

@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.21)
-project(FunkForge VERSION 2.1.0 LANGUAGES C CXX)
+project(FunkForge VERSION 2.2.0 LANGUAGES C CXX)
+
+if(WIN32)
+    enable_language(RC)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,7 +12,7 @@ set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC OFF)
-set(CMAKE_AUTORCC OFF)
+set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 6.9.2 REQUIRED COMPONENTS Core Gui Widgets Network Concurrent)
 
@@ -23,6 +27,7 @@ target_compile_definitions(miniz PRIVATE _GNU_SOURCE)
 
 add_executable(FunkForge
     src/main.cpp
+    resources.qrc
     src/main_window.h
     src/main_window.cpp
     src/gamebanana_client.h
@@ -44,7 +49,15 @@ set_target_properties(FunkForge PROPERTIES
     MACOSX_BUNDLE TRUE
 )
 if(WIN32)
+    configure_file(packaging/windows/FunkForge.rc "${CMAKE_CURRENT_BINARY_DIR}/FunkForge.rc" COPYONLY)
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo.ico" "${CMAKE_CURRENT_BINARY_DIR}/funkforge.ico" COPYONLY)
+    target_sources(FunkForge PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/FunkForge.rc")
     target_compile_definitions(FunkForge PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+elseif(APPLE)
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo.icns"
+        PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    target_sources(FunkForge PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../assets/logo.icns")
+    set_target_properties(FunkForge PROPERTIES MACOSX_BUNDLE_ICON_FILE logo.icns)
 endif()
 
 add_custom_target(run
