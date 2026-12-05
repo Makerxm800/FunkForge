@@ -128,7 +128,7 @@ jobs:
           exec > >(tee "$GITHUB_WORKSPACE/dist/linux-package.log") 2>&1
           appdir="$GITHUB_WORKSPACE/dist/AppDir"
           mkdir -p "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/256x256/apps" "$GITHUB_WORKSPACE/dist/release" "$GITHUB_WORKSPACE/.tools"
-          cp assets/logo.png "$appdir/usr/share/icons/hicolor/256x256/apps/funkforge.png"
+          cp cpp/packaging/linux/funkforge.png "$appdir/usr/share/icons/hicolor/512x512/apps/funkforge.png"
           cp cpp/packaging/linux/funkforge.desktop "$appdir/usr/share/applications/funkforge.desktop"
           curl --fail --location --retry 3 \
             "https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage" \
@@ -145,7 +145,7 @@ jobs:
             --appdir "$appdir" \
             --executable "$appdir/usr/bin/FunkForge" \
             --desktop-file "$appdir/usr/share/applications/funkforge.desktop" \
-            --icon-file "$appdir/usr/share/icons/hicolor/256x256/apps/funkforge.png" \
+            --icon-file "$appdir/usr/share/icons/hicolor/512x512/apps/funkforge.png" \
             --plugin qt \
             --output appimage
           image="$(find "$GITHUB_WORKSPACE/dist" -maxdepth 6 -type f -name '*.AppImage' -print -quit)"
