@@ -49,7 +49,7 @@ jobs:
         shell: bash
         run: |
           if [ -f build.log ]; then
-            tail -n 40 build.log | while IFS= read -r line; do
+            tail -n 120 build.log | while IFS= read -r line; do
               echo "::error::$line"
             done
           fi
