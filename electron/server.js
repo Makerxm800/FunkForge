@@ -364,22 +364,37 @@ function previewImages(rec) {
     .filter((u) => u && u !== '/');
 }
 
+function numericStat(rec, ...keys) {
+  for (const key of keys) {
+    if (!Object.prototype.hasOwnProperty.call(rec || {}, key) || rec[key] == null || rec[key] === '') continue;
+    const value = Number(rec[key]);
+    if (Number.isFinite(value) && value >= 0) return value;
+  }
+  return null;
+}
+
 function normalize(rec, model = 'Mod') {
   const imgs = previewImages(rec);
+  const resolvedModel = rec._sModelName || model;
+  const modelPath = { Mod: 'mods', Tool: 'tools', Sound: 'sounds', Wip: 'wips' }[resolvedModel] || 'mods';
+  const added = numericStat(rec, '_tsDateAdded');
   return {
     id: rec._idRow,
-    model: rec._sModelName || model,
+    model: resolvedModel,
     name: rec._sName || 'Untitled',
     author: rec._aSubmitter?._sName || 'Unknown',
-    downloads: rec._nDownloadCount || 0,
-    likes: rec._nLikeCount || 0,
-    views: rec._nViewCount || 0,
-    added: rec._tsDateAdded || 0,
-    modified: rec._tsDateModified || rec._tsDateAdded || 0,
+    downloads: numericStat(rec, '_nDownloadCount'),
+    likes: numericStat(rec, '_nLikeCount'),
+    views: numericStat(rec, '_nViewCount'),
+    favorites: numericStat(rec, '_nFavoriteCount', '_nFavoritedCount', '_nFavoritesCount', '_nFavouriteCount', '_nFavouritesCount'),
+    subscribers: numericStat(rec, '_nSubscriberCount', '_nFollowerCount'),
+    comments: numericStat(rec, '_nCommentCount'),
+    added,
+    modified: numericStat(rec, '_tsDateModified') ?? added,
     images: imgs,
     engine: detectEngine(rec._sName || ''),
     official: isOfficial(rec),
-    url: rec._sProfileUrl || `https://gamebanana.com/mods/${rec._idRow}`,
+    url: rec._sProfileUrl || `https://gamebanana.com/${modelPath}/${rec._idRow}`,
   };
 }
 
@@ -1082,5 +1097,5 @@ if (require.main === module) {
 
 module.exports = {
   startServer, loadConfig, saveConfig, DIRS, dataDir, logHistory, scanLocalMods,
-  extractZip, downloadInstall, safeArchiveEntryPath, isZipPayload, isHtmlPayload,
+  extractZip, downloadInstall, safeArchiveEntryPath, isZipPayload, isHtmlPayload, normalize,
 };

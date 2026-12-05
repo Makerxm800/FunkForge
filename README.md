@@ -6,8 +6,9 @@
 
 **A modern desktop app for browsing, installing and managing Friday Night Funkin' mods.**
 
-[![Version](https://img.shields.io/badge/version-2.0.2%20(Beta)-blue.svg)](https://github.com/Makerxm800/FunkForge/releases)
-[![Electron](https://img.shields.io/badge/electron-45-47848f.svg)](https://www.electronjs.org/)
+[![Latest release](https://img.shields.io/badge/release-v2.0.2-blue.svg)](https://github.com/Makerxm800/FunkForge/releases)
+[![C++](https://img.shields.io/badge/C%2B%2B-20-00599C.svg?logo=cplusplus)](https://isocpp.org/)
+[![Qt](https://img.shields.io/badge/Qt-6-41CD52.svg?logo=qt)](https://www.qt.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](License)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)]()
 
@@ -19,17 +20,18 @@
 
 ## ✨ What is FunkForge (Beta)?
 
-FunkForge is an **Electron** desktop app that finds, installs and manages
-*Friday Night Funkin'* mods. It talks to the public
-[GameBanana](https://gamebanana.com) API to show real mods with real previews,
-download counts and files — then keeps them tidy on your disk.
+FunkForge is a desktop mod manager for *Friday Night Funkin'*. The active
+rebuild is a **native C++20 / Qt 6 application** in `cpp/`: it browses the
+public [GameBanana](https://gamebanana.com) API, displays the real stats that
+API returns, and safely installs the selected download into your library.
 
-No hunting through game folders. No manual unzipping. Pick a mod, hit install,
-play.
+No hunting through game folders. No manual unzipping. Pick a file, review what
+will be installed, and FunkForge handles the verified download and extraction.
 
-> **v2.0.2** adds in-app update checks and install support for Windows NSIS
-> and Linux AppImage builds, plus a post-update “What’s New” pop-up. Version
-> 2.0.0 was the full Electron rewrite; the old Python/tkinter code remains under
+> **Release note:** the public v2.0.2 installers linked below are the previous
+> Electron edition. The C++ rebuild is under active development and has not yet
+> replaced those published downloads. The old Electron browser preview remains
+> available with `npm run preview`; the original Python/tkinter app remains in
 > `legacy/python/` for reference.
 
 ---
@@ -63,65 +65,51 @@ Grab your platform's build from the
 ## 🚀 Features
 
 ### 🔎 Discover
-- Search GameBanana across **Mods, Tools and Sounds** at once
-- Rich cards with real preview art, author, download counts and engine tag
-- Automatic **engine detection** (Psych, Kade, Codename, V-Slice, Forever…)
-- 🌟 Flags **official** Funkin' Crew releases
+- Browse Friday Night Funkin' mods and search across **Mods, Tools and Sounds**
+- Every result shows the stats GameBanana actually provides: author, downloads, likes, views, dates, and other returned counts
+- Missing stats stay missing—FunkForge does not invent values
 - Sort by downloads / likes / newest / recently updated / A→Z
-- Infinite scroll, or hit **Load more**
+- Load another page when you want more results
 
 ### 📁 Installed
-- Everything in your mods folder, with size, source file, engine and detected executable
-- **Launch** standalone mods, open content packs in their folder, or remove them
-- Warns when an install is suspiciously tiny instead of pretending it is a complete mod
-- Grid or compact list layout
+- Review your library, folder size, original download name, and install date
+- Open a mod's folder or source page, launch a detected executable, or remove the install
+- Files-only mods are clearly distinguished from standalone games
 
 ### 🎨 Interface
-- 7 themes: Midnight, Dark, Light, Ocean, Sunset, Forest, Rosegold
-- Settings opens in a smooth centred pop-up, with animated tabs and detail panels
-- Custom frameless titlebar (native traffic lights on macOS)
-- Real native folder/file pickers and OS notifications
-- Keyboard shortcuts: `/` to search, `Esc` to close, `←`/`→` for gallery images
+- Compact left-side navigation for Discover, Installed, and Activity
+- Settings opens from a small gear button and stays out of the way until needed
+- Native Qt widgets, keyboard focus, accessible labels, and clear loading/error states
 
 ### 🔄 Updates
-- Checks the official GitHub Releases feed quietly at startup; the user chooses whether to download
-- Windows NSIS and Linux AppImage installs can download, verify and install an update in-app
-- Unsigned macOS, Windows portable and Linux package builds open the right release page for manual replacement
-- The browser preview can check the same GitHub release feed and open downloads; browsers cannot replace a native desktop install
-- After an in-app update, a pop-up shows what changed — it is not buried in Settings
+- Settings checks the official GitHub Releases feed and links to the real release page
+- The browser preview can check the same feed; a browser cannot replace a native desktop installation
 
 ### ⚡ Under the hood
-- Local backend with a **disk image cache** — scrolling back doesn't re-download art
-- ZIP64-compatible extraction with traversal/symlink protection and atomic installs
-- Refuses GameBanana HTML/error pages instead of marking a tiny error response as a successful mod
+- C++ network client follows HTTPS redirects only and checks real GameBanana responses before install
+- ZIP and ZIP64 extraction rejects traversal, symlinks, encrypted entries, and corrupt payloads
+- Installs stage in the Mods folder and are only surfaced in the library after extraction succeeds
 
 ---
 
 ## 📂 Where is my mods folder?
 
-It's **always visible in the sidebar**, bottom-left — you can't miss it:
+The current C++ app keeps the selected folder visible at the bottom of the sidebar:
 
 ```
-┌─ Sidebar ────────────┐
-│  🔎 Discover         │
-│  📦 Installed      3 │
-│  🕘 History          │
-│  ⚙  Settings         │
-│                      │
-│  📁 MODS FOLDER      │
-│  ┌────────────────┐  │
-│  │ /Users/me/     │  │
-│  │  FunkForgeMods │  │
-│  └────────────────┘  │
-│  [ Open ] [ Change ] │
-└──────────────────────┘
+┌─ Sidebar ──────────┐
+│  ⌕  Discover       │
+│  ▣  Installed · 3  │
+│  ◷  Activity       │
+│                    │
+│  📁 MODS FOLDER    │
+│  ~/FunkForgeMods   │
+│  [ Change folder ] │
+└────────────────────┘
 ```
 
-- **Open** → reveals it in Explorer / Finder
-- **Change** → native folder picker
-
+Choose **Change folder** or open the small gear menu and use the folder picker.
 The default is `~/FunkForgeMods` (`C:\Users\you\FunkForgeMods` on Windows).
-You can also change it in **Settings → Library**.
 
 ---
 
@@ -143,66 +131,65 @@ FunkForge contacts **`gamebanana.com`** for search, previews and mod files, and
 It does not send installed-mod lists, settings, account data or usage analytics.
 There is no FunkForge server or telemetry backend.
 
-Everything is stored locally:
+Everything is stored locally. The previous v2.0.2 Electron build uses its
+platform app-data folder. The C++ rebuild uses Qt's platform settings store and
+keeps its activity file under the platform application-data directory.
 
-| Path | Purpose |
-|---|---|
-| `~/Library/Application Support/funkforge/` (macOS) | settings, history, cache |
-| `%APPDATA%/funkforge/` (Windows) | settings, history, cache |
-| `~/.config/funkforge/` (Linux) | settings, history, cache |
-
-**Verify it yourself:** `grep -rn "http" electron/ renderer/` shows the
-GameBanana API and GitHub update/release endpoints. Block GitHub and mod browsing
-still works; block GameBanana and the app plus updater still open normally.
+**Verify it yourself:** inspect `cpp/src/gamebanana_client.cpp` for the
+GameBanana and GitHub endpoints. The C++ app does not upload installed-mod
+lists, settings, or activity history.
 
 ---
 
 ## 🛠️ Developing
 
-Requires **Node 18+** (and Python 3 with Pillow only for regenerating icons).
+The C++ rebuild requires **C++20**, **CMake 3.21+**, and **Qt 6.8+** with Core,
+Gui, Widgets, Network, and Concurrent. Node 18+ is still used for the browser
+preview, legacy Electron edition, and JavaScript tests.
 
 ```bash
 git clone https://github.com/Makerxm800/FunkForge.git
 cd FunkForge
-npm install
 
-npm start          # run the Electron app
-npm run preview    # backend + UI in your browser (no Electron needed)
+npm start             # configure, build, and run the native C++/Qt app
+npm run build:native  # build only
+npm run test:native   # build and run the C++ safety/metadata tests
+npm run preview       # run the existing browser preview
+npm run start:electron # launch the previous Electron desktop edition
 ```
 
-`npm run preview` is handy because the renderer talks to the backend over
-plain HTTP — so the **exact same UI** runs in a browser and inside Electron.
-That's what makes the browser preview faithful rather than a mock-up.
+The browser preview is the older HTTP-backed UI and is kept separate from the
+native Qt desktop rebuild.
 
 ### Project layout
 
 ```
-electron/
-  main.js       Electron main process: window, native dialogs, IPC
-  preload.js    contextBridge — the only OS access the UI gets
-  server.js     local backend: GameBanana proxy, disk cache, mods fs, zips
-renderer/
-  index.html    the UI shell
-  css/          design system + 7 themes
-  js/app.js     UI logic
-assets/         source logo
-build/          generated icon.ico / icon.icns / icon.png
-tools/          make_icons.py
-legacy/python/  the pre-2.0 Python/tkinter version
+cpp/
+  src/                Qt desktop UI, GameBanana client, and install workflow
+  src/archive_utils.* safe ZIP/ZIP64 extraction and path checks
+  third_party/miniz/  miniz ZIP/ZIP64 dependency (MIT license included)
+  tests/              native archive-safety and metadata tests
+electron/             previous v2.0.2 desktop edition and browser API
+renderer/             browser preview for the previous edition
+assets/               shared logo artwork
+legacy/python/        pre-2.0 Python/tkinter version
 ```
 
-### Building installers
+GitHub Actions builds the C++ app and runs its native tests on Windows, macOS,
+and Linux through `.github/workflows/cpp-ci.yml`.
+
+### Existing release installers
 
 ```bash
-npm run icons      # regenerate build/icon.{ico,icns,png}
-npm run dist:win   # Windows NSIS + portable
-npm run dist:mac   # macOS dmg + zip (x64 and arm64)
-npm run dist:linux # AppImage + deb
+npm run icons      # regenerate legacy Electron icons
+npm run dist:win   # previous Electron Windows NSIS + portable builds
+npm run dist:mac   # previous Electron macOS dmg + zip
+npm run dist:linux # previous Electron AppImage + deb
 ```
 
-Or on CI: push a `v*` tag and
-`.github/workflows/build-release.yml` builds all three natively and publishes
-a Release.
+The published v2.0.2 installers are still the Electron edition. Native Qt
+release packaging will replace these only after the C++ build and installers
+are verified.
 
 ---
 
@@ -221,4 +208,4 @@ respective creators.
 
 **MIT** — free to use, modify and share. See [License](License).
 
-**FunkForge (Beta) v2.0.0** · stay funky 🎤🔥
+**FunkForge (Beta) v2.0.2 release · native C++/Qt rebuild in progress** 🎤🔥

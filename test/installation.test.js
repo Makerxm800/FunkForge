@@ -14,7 +14,7 @@ const { PassThrough } = require('node:stream');
 const testHome = fs.mkdtempSync(path.join(os.tmpdir(), 'funkforge-install-test-'));
 process.env.HOME = testHome;
 process.env.USERPROFILE = testHome;
-const { downloadInstall, safeArchiveEntryPath, startServer } = require('../electron/server');
+const { downloadInstall, safeArchiveEntryPath, startServer, normalize } = require('../electron/server');
 
 const ZIP_FIXTURE = Buffer.from(
   'UEsDBBQAAAAIAFwkhF1r5QmMGwAAABsAAAAXAAAARk5GIER1c3R0YWxlL1JFQURNRS50eHQLycgsVgCiRIXi/NKi5FSF3PwUhYLE5Gw9LgBQSwMEFAAAAAgAXCSEXU3I+04WAAAAFAAAAB0AAABGTkYgRHVzdHRhbGUvYXNzZXRzL2RhdGEuanNvbqtWKs7PS1eyUnIpLS4pScxJVarlAgBQSwECFAMUAAAACABcJIRda+UJjBsAAAAbAAAAFwAAAAAAAAAAAAAAgAEAAAAARk5GIER1c3R0YWxlL1JFQURNRS50eHRQSwECFAMUAAAACABcJIRdTcj7ThYAAAAUAAAAHQAAAAAAAAAAAAAAgAFQAAAARk5GIER1c3R0YWxlL2Fzc2V0cy9kYXRhLmpzb25QSwUGAAAAAAIAAgCQAAAAoQAAAAAA',
@@ -68,6 +68,30 @@ async function withModsFolder(fn) {
   saveConfig({ modsFolder: mods });
   try { await fn(mods); } finally { await fsp.rm(mods, { recursive: true, force: true }); }
 }
+
+test('normalizes only real GameBanana stats and keeps explicit zero counts', () => {
+  const item = normalize({
+    _idRow: 42,
+    _sModelName: 'Mod',
+    _sName: 'FNF Mod',
+    _aSubmitter: { _sName: 'Banbuds' },
+    _nDownloadCount: 0,
+    _nLikeCount: 3200,
+    _nViewCount: 18000,
+    _nCommentCount: 12,
+    _tsDateAdded: 1615896000,
+  });
+  assert.equal(item.author, 'Banbuds');
+  assert.equal(item.downloads, 0);
+  assert.equal(item.likes, 3200);
+  assert.equal(item.views, 18000);
+  assert.equal(item.comments, 12);
+  assert.equal(item.added, 1615896000);
+  assert.equal(item.modified, item.added);
+  assert.equal(item.favorites, null);
+  assert.equal(item.subscribers, null);
+  assert.equal(item.url, 'https://gamebanana.com/mods/42');
+});
 
 test('rejects a GameBanana HTML response instead of installing it as a tiny mod', async () => {
   await withModsFolder(async (mods) => {

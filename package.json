@@ -1,7 +1,7 @@
 {
   "name": "funkforge",
   "version": "2.0.2",
-  "description": "FunkForge (Beta) — a modern desktop app for browsing, installing and managing Friday Night Funkin' mods",
+  "description": "FunkForge (Beta) — native C++/Qt desktop app for browsing, installing and managing Friday Night Funkin' mods",
   "main": "electron/main.js",
   "author": "Makerxm800",
   "license": "MIT",
@@ -14,7 +14,10 @@
     "node": ">=18"
   },
   "scripts": {
-    "start": "electron .",
+    "start": "cmake -S cpp -B build-cpp -DCMAKE_BUILD_TYPE=Release && cmake --build build-cpp --config Release --target run",
+    "start:electron": "electron .",
+    "build:native": "cmake -S cpp -B build-cpp -DCMAKE_BUILD_TYPE=Release && cmake --build build-cpp --config Release --parallel 2",
+    "test:native": "cmake -S cpp -B build-cpp -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build-cpp --config Release --parallel 2 && ctest --test-dir build-cpp -C Release --output-on-failure",
     "test": "node --test",
     "server": "node electron/server.js --serve-only",
     "preview": "node electron/server.js --serve-only --host 0.0.0.0 --port 8756",

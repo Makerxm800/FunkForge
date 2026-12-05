@@ -65,6 +65,29 @@ const fmtDate = (ts) => {
     { year: 'numeric', month: 'short', day: 'numeric' });
 };
 
+/** Render only GameBanana fields that were actually returned, including zero. */
+function gameBananaStatsHtml(item) {
+  const stats = [];
+  if (item.author) stats.push(`<span class="author" title="Author">👤 ${esc(item.author)}</span>`);
+  const counts = [
+    ['downloads', '⬇', 'Downloads'], ['likes', '❤️', 'Likes'], ['views', '◉', 'Views'],
+    ['favorites', '♡', 'Favorites'], ['subscribers', '♧', 'Subscribers'], ['comments', '▤', 'Comments'],
+  ];
+  for (const [key, icon, label] of counts) {
+    const value = item[key];
+    if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) continue;
+    stats.push(`<span class="stat-count" title="${label}">${icon} ${fmtNum(value)}</span>`);
+  }
+  if (item.added !== null && item.added !== undefined && Number(item.added) > 0) {
+    stats.push(`<span class="stat-date" title="Publish date">📅 ${fmtDate(item.added)}</span>`);
+  }
+  if (item.modified !== null && item.modified !== undefined && Number(item.modified) > 0
+      && Number(item.modified) !== Number(item.added)) {
+    stats.push(`<span class="stat-date" title="Last updated">↻ ${fmtDate(item.modified)}</span>`);
+  }
+  return stats.join('');
+}
+
 const initials = (s) => String(s || '?')
   .replace(/[^\p{L}\p{N} ]/gu, ' ')
   .split(/\s+/).filter(Boolean).slice(0, 2)
@@ -512,7 +535,7 @@ function cardHtml(item, index) {
 
   const meta = isLocal
     ? `<span class="author">${esc(item.name)}</span><span>📦 ${fmtSize(item.size)}</span>`
-    : `<span class="author">👤 ${esc(item.author)}</span><span>⬇ ${fmtNum(item.downloads)}</span>`;
+    : gameBananaStatsHtml(item);
 
   // Stagger the entrance, but cap it so late cards don't crawl in.
   const delay = Math.min(index, 14) * 28;
@@ -746,11 +769,7 @@ async function openDetail(item) {
     item.engine ? `<span class="badge badge-engine">⚙ ${esc(item.engine)}</span>` : '',
     item.model && item.model !== 'Mod' ? `<span class="badge badge-type">${esc(item.model)}</span>` : '',
   ].join('');
-  $('#modalMeta').innerHTML = `
-    <span>👤 ${esc(item.author)}</span>
-    <span>⬇ ${fmtNum(item.downloads)}</span>
-    <span>❤️ ${fmtNum(item.likes)}</span>
-    ${item.added ? `<span>📅 ${fmtDate(item.added)}</span>` : ''}`;
+  $('#modalMeta').innerHTML = gameBananaStatsHtml(item);
   $('#modalDesc').textContent = 'Loading description and original download files…';
   state.selectedImages = (item.images || []).map((u) => `/api/img?url=${encodeURIComponent(u)}`);
   btn.textContent = item.installed ? '✓ Installed' : '📥 Install';
