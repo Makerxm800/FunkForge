@@ -48,11 +48,14 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          if [ -f build.log ]; then
-            tr '\r' '\n' < build.log | tail -n 120 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
-          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          log = Path('build.log')
+          if log.exists():
+              lines = log.read_text(errors='replace').replace(chr(13), chr(10)).splitlines()
+              diagnostic = ' | '.join(lines[-80:])[:55000]
+              print('::error title=Build diagnostics::' + diagnostic)
+          PY
 
       - name: Test
         run: ctest --test-dir build-cpp -C Release --output-on-failure
