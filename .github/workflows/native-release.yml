@@ -165,8 +165,8 @@ jobs:
           log = Path('dist/linux-package.log')
           if log.exists():
               lines = log.read_text(errors='replace').replace(chr(13), chr(10)).splitlines()
-              diagnostic = ' | '.join(lines[-80:])[-45000:]
-              diagnostic = diagnostic.replace('%', '%25').replace(chr(13), '%0D').replace(chr(10), '%0A')
+              diagnostic = ' | '.join(lines[-40:])
+              diagnostic = diagnostic.replace('%', '%25').replace(chr(13), '%0D').replace(chr(10), '%0A')[-3500:]
               print('::error title=Linux package diagnostics::' + diagnostic)
           else:
               print('::error title=Linux package diagnostics::The AppImage packaging log was not created.')
