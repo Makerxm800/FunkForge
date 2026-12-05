@@ -7,6 +7,7 @@
 **A modern desktop app for browsing, installing and managing Friday Night Funkin' mods.**
 
 [![Latest release](https://img.shields.io/badge/release-v2.0.2-blue.svg)](https://github.com/Makerxm800/FunkForge/releases)
+[![Native release](https://img.shields.io/badge/native%20release-v2.1.0-blue.svg)](https://github.com/Makerxm800/FunkForge/releases/tag/native-v2.1.0)
 [![C++](https://img.shields.io/badge/C%2B%2B-20-00599C.svg?logo=cplusplus)](https://isocpp.org/)
 [![Qt](https://img.shields.io/badge/Qt-6-41CD52.svg?logo=qt)](https://www.qt.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](License)
@@ -28,37 +29,37 @@ API returns, and safely installs the selected download into your library.
 No hunting through game folders. No manual unzipping. Pick a file, review what
 will be installed, and FunkForge handles the verified download and extraction.
 
-> **Release note:** the public v2.0.2 installers linked below are the previous
-> Electron edition. The C++ rebuild is under active development and has not yet
-> replaced those published downloads. The old Electron browser preview remains
-> available with `npm run preview`; the original Python/tkinter app remains in
-> `legacy/python/` for reference.
+> **Native v2.1.0 is released** for Windows x64, Apple Silicon Macs, and Linux
+> x86_64. The older v2.0.2 Electron edition remains available separately; its
+> browser preview can still be run with `npm run preview`. The original
+> Python/tkinter app remains in `legacy/python/` for reference.
 
 ---
 
 ## 📦 Download
 
-Grab your platform's build from the
-**[Releases](https://github.com/Makerxm800/FunkForge/releases)** page:
+Download the **[native C++/Qt v2.1.0 release](https://github.com/Makerxm800/FunkForge/releases/tag/native-v2.1.0)**:
 
 | Platform | File | What to do |
 |---|---|---|
-| **Windows 10/11** | `FunkForge-Beta-2.0.2-x64-win.exe` | Run the installer |
-| **Windows (portable)** | `FunkForge-Beta-2.0.2-x64-portable.exe` | No install — just double-click |
-| **macOS (Intel)** | `FunkForge-Beta-2.0.2-x64-mac.dmg` | Open the DMG, drag the app to Applications |
-| **macOS (Apple Silicon)** | `FunkForge-Beta-2.0.2-arm64-mac.dmg` | Same as above |
-| **Linux** | Not included in v2.0.2 | The optional Linux packaging job failed in CI; no Linux installer is attached. |
+| **Windows 10/11 x64** | `FunkForge-Native-2.1.0-Windows-x64-Setup.exe` | Run the installer |
+| **macOS (Apple Silicon)** | `FunkForge-Native-2.1.0-macOS-arm64.dmg` | Open the DMG and drag FunkForge to Applications |
+| **Linux x86_64** | `FunkForge-Native-2.1.0-Linux-x86_64.AppImage` | `chmod +x` the file, then launch it |
+| **macOS (Intel)** | Not included in native v2.1.0 | The previous Electron release includes an Intel Mac build. |
+
+The release also includes `SHA256SUMS.txt` for verifying the installer downloads.
+The previous **[Electron v2.0.2 release](https://github.com/Makerxm800/FunkForge/releases/tag/v2.0.2)** is still available separately, including its Windows portable and Intel Mac builds.
 
 > ### ⚠️ First-launch warnings — these are normal
 >
-> The builds are **unsigned**, because code-signing certificates cost hundreds
+> Native builds are **unsigned**, because code-signing certificates cost hundreds
 > of dollars a year and this is a free, open-source hobby project. Nothing is
 > wrong with the files, and you can verify that by reading the source.
 >
 > - **Windows SmartScreen:** *"Windows protected your PC"* → **More info → Run anyway**
-> - **macOS Gatekeeper:** right-click the app → **Open** the first time, or allow it
+> - **macOS Gatekeeper:** right-click FunkForge → **Open** the first time, or allow it
 >   under *System Settings → Privacy & Security*
-> - **Linux:** No Linux installer is attached to v2.0.2; this release includes Windows and macOS builds only.
+> - **Linux:** AppImages need execute permission; use `chmod +x` before launch.
 
 ---
 
@@ -187,9 +188,10 @@ npm run dist:mac   # previous Electron macOS dmg + zip
 npm run dist:linux # previous Electron AppImage + deb
 ```
 
-The published v2.0.2 installers are still the Electron edition. Native Qt
-release packaging will replace these only after the C++ build and installers
-are verified.
+The native C++/Qt installers are published separately as
+**[native-v2.1.0](https://github.com/Makerxm800/FunkForge/releases/tag/native-v2.1.0)**.
+The v2.0.2 installers remain the previous Electron edition; the two releases
+are clearly labeled and use independent update checks.
 
 ---
 
@@ -208,4 +210,4 @@ respective creators.
 
 **MIT** — free to use, modify and share. See [License](License).
 
-**FunkForge (Beta) v2.0.2 release · native C++/Qt rebuild in progress** 🎤🔥
+**FunkForge Native v2.1.0 · built with C++20 and Qt 6.9.2** 🎤🔥
