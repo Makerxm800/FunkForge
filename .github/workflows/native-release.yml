@@ -124,6 +124,8 @@ jobs:
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
         run: |
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          exec > >(tee "$GITHUB_WORKSPACE/dist/linux-package.log") 2>&1
           appdir="$GITHUB_WORKSPACE/dist/AppDir"
           mkdir -p "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/256x256/apps" "$GITHUB_WORKSPACE/dist/release" "$GITHUB_WORKSPACE/.tools"
           cp assets/logo.png "$appdir/usr/share/icons/hicolor/256x256/apps/funkforge.png"
@@ -146,7 +148,7 @@ jobs:
             --icon-file "$appdir/usr/share/icons/hicolor/256x256/apps/funkforge.png" \
             --plugin qt \
             --output appimage
-          image="$(find . -maxdepth 2 -type f -name '*.AppImage' ! -path './.tools/*' -print -quit)"
+          image="$(find "$GITHUB_WORKSPACE/dist" -maxdepth 6 -type f -name '*.AppImage' -print -quit)"
           if [[ -z "$image" ]]; then
             echo "::error::linuxdeploy did not produce an AppImage"
             exit 1
@@ -154,6 +156,21 @@ jobs:
           arch="$(uname -m)"
           mv "$image" "$GITHUB_WORKSPACE/dist/release/FunkForge-Native-${APP_VERSION}-Linux-${arch}.AppImage"
           test -s "$GITHUB_WORKSPACE/dist/release/FunkForge-Native-${APP_VERSION}-Linux-${arch}.AppImage"
+
+      - name: Surface Linux packaging diagnostics
+        if: failure() && runner.os == 'Linux'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          log = Path('dist/linux-package.log')
+          if log.exists():
+              lines = log.read_text(errors='replace').replace(chr(13), chr(10)).splitlines()
+              diagnostic = ' | '.join(lines[-80:])[-45000:]
+              diagnostic = diagnostic.replace('%', '%25').replace(chr(13), '%0D').replace(chr(10), '%0A')
+              print('::error title=Linux package diagnostics::' + diagnostic)
+          else:
+              print('::error title=Linux package diagnostics::The AppImage packaging log was not created.')
+          PY
 
       - name: Verify package output
         run: |
