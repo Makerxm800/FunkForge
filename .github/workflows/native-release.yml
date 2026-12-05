@@ -148,7 +148,7 @@ jobs:
             --icon-file "$appdir/usr/share/icons/hicolor/512x512/apps/funkforge.png" \
             --plugin qt \
             --output appimage
-          image="$(find "$GITHUB_WORKSPACE/dist" -maxdepth 6 -type f -name '*.AppImage' -print -quit)"
+          image="$(find "$GITHUB_WORKSPACE" -maxdepth 6 -type f -name '*.AppImage' ! -path "$GITHUB_WORKSPACE/.tools/*" -print -quit)"
           if [[ -z "$image" ]]; then
             echo "::error::linuxdeploy did not produce an AppImage"
             exit 1
