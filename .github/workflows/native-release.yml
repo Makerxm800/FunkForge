@@ -127,7 +127,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/dist"
           exec > >(tee "$GITHUB_WORKSPACE/dist/linux-package.log") 2>&1
           appdir="$GITHUB_WORKSPACE/dist/AppDir"
-          mkdir -p "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/256x256/apps" "$GITHUB_WORKSPACE/dist/release" "$GITHUB_WORKSPACE/.tools"
+          mkdir -p "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/512x512/apps" "$GITHUB_WORKSPACE/dist/release" "$GITHUB_WORKSPACE/.tools"
           cp cpp/packaging/linux/funkforge.png "$appdir/usr/share/icons/hicolor/512x512/apps/funkforge.png"
           cp cpp/packaging/linux/funkforge.desktop "$appdir/usr/share/applications/funkforge.desktop"
           curl --fail --location --retry 3 \
