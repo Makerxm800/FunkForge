@@ -677,7 +677,7 @@ async function extractZip(zipPath, dest) {
 
     await fsp.mkdir(path.dirname(outPath), { recursive: true });
     let content;
-    if (method === 8) content = zlib.inflateRawSync(data, { maxOutputLength: MAX_EXTRACT_BYTES });
+    if (method === 8) content = zlib.inflateRawSync(data, { maxOutputLength: Math.min(MAX_EXTRACT_BYTES, 4 * 1024 * 1024 * 1024) });
     else if (method === 0) content = data;
     else throw new Error(`unsupported zip compression method ${method}`);
     if (content.length !== rawSize && rawSize !== 0) {
