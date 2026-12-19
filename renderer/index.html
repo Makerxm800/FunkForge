@@ -34,33 +34,25 @@
 
   <!-- ===================== sidebar ===================== -->
   <aside class="sidebar">
-    <nav class="nav" id="nav">
-      <div class="nav-indicator" id="navIndicator"></div>
-      <button class="nav-item is-active" data-view="discover">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
-        </svg>
-        <span>Discover</span>
+    <nav class="nav" id="nav" aria-label="Main">
+      <div class="nav-indicator" id="navIndicator" aria-hidden="true"></div>
+      <button class="nav-item is-active" data-view="discover" aria-current="page">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span>
+        <span class="nav-label">Discover</span>
+      </button>
+      <button class="nav-item" data-view="tools">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.5 4.5 0 00-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 006-6L14 13l-3-3 3.7-3.7z"/></svg></span>
+        <span class="nav-label">Tools</span>
+        <em class="nav-tag">ENGINES</em>
       </button>
       <button class="nav-item" data-view="installed">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>
-        </svg>
-        <span>Installed</span>
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg></span>
+        <span class="nav-label">Installed</span>
         <em class="nav-count" id="installedCount">0</em>
       </button>
       <button class="nav-item" data-view="history">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>
-        </svg>
-        <span>History</span>
-      </button>
-      <button class="nav-item" data-view="settings">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="3"/>
-          <path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>
-        </svg>
-        <span>Settings</span>
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span>
+        <span class="nav-label">History</span>
       </button>
     </nav>
 
@@ -87,7 +79,11 @@
 
     <div class="sidebar-foot">
       <span class="conn" id="conn"><i></i><span>Connecting…</span></span>
-      <span class="ver" id="verLabel">v2.0.1</span>
+      <span class="ver" id="verLabel">v2.1.0</span>
+      <button class="settings-circle" id="settingsBtn" data-view="settings"
+              title="Settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+      </button>
     </div>
   </aside>
 
@@ -102,11 +98,15 @@
         </button>
       </div>
       <div class="toolbar-right">
+        <button class="icon-btn" id="refreshBtn" title="Refresh live stats" aria-label="Refresh live stats">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+        </button>
         <div class="select-wrap">
           <select id="sort" class="select" aria-label="Sort">
             <option value="downloads">Most downloaded</option>
             <option value="best_match">Best match</option>
             <option value="likes">Most liked</option>
+            <option value="views">Most viewed</option>
             <option value="new">Newest</option>
             <option value="updated">Recently updated</option>
             <option value="name">A → Z</option>
@@ -128,8 +128,14 @@
 
       <!-- ---------- Discover / Installed ---------- -->
       <section id="resultsView" class="view-pane">
+        <div class="tools-intro" id="toolsIntro" hidden>
+          <h2>Engines &amp; Tools</h2>
+          <p>The extra stuff every FNF player needs — FPS Plus and the main engines,
+             hand-picked, with live stats. Community mods live in Discover.</p>
+        </div>
         <div class="results-bar">
           <span id="resultsCount" class="results-count">Loading…</span>
+          <span id="statsNote" class="stats-note"></span>
           <button class="btn btn-ghost" id="loadMore" hidden>Load more</button>
         </div>
         <div class="skeletons" id="skeletons"></div>
@@ -208,19 +214,8 @@
             </div>
             <div class="setting-row">
               <div class="setting-label"><strong>Theme</strong><small>Pick your vibe — switches smoothly.</small></div>
-              <div class="setting-control">
-                <div class="select-wrap">
-                  <select id="setTheme" class="select">
-                    <option value="midnight">Midnight</option>
-                    <option value="dark">Dark</option>
-                    <option value="light">Light</option>
-                    <option value="ocean">Ocean</option>
-                    <option value="sunset">Sunset</option>
-                    <option value="forest">Forest</option>
-                    <option value="rosegold">Rosegold</option>
-                  </select>
-                  <svg class="select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
-                </div>
+              <div class="setting-control setting-control-wide">
+                <div class="theme-grid" id="themeGrid" role="group" aria-label="Theme"></div>
               </div>
             </div>
             <div class="setting-row">
@@ -260,11 +255,46 @@
               <h3>Privacy</h3>
             </div>
             <p class="privacy-note">
-              FunkForge talks to <strong>gamebanana.com</strong> and nowhere else —
-              only to search, preview and download mods you ask for.
-              No telemetry, no analytics, no accounts, no ads.
+              FunkForge talks to <strong>gamebanana.com</strong> to search, preview
+              and download mods you ask for, and to <strong>github.com</strong> only
+              when checking for updates. No telemetry, no analytics, no accounts, no ads.
               Everything it stores lives in <code id="dataDirLabel">…</code> on your own machine.
             </p>
+          </div>
+
+          <div class="settings-card" id="updatesCard">
+            <div class="settings-card-head">
+              <span class="card-head-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+              </span>
+              <h3>Updates</h3>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <strong id="updateVersionLabel">FunkForge</strong>
+                <small id="updateStatus">Check GitHub for a newer release.</small>
+              </div>
+              <div class="setting-control">
+                <button class="btn" id="checkUpdatesBtn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+                  Check for updates</button>
+                <button class="btn btn-primary" id="openReleaseBtn" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M6.5 10.5L12 16l5.5-5.5"/><path d="M4 20h16"/></svg>
+                  Open release page</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <strong>Check automatically</strong>
+                <small>Off by default. When on, FunkForge asks GitHub once at launch.</small>
+              </div>
+              <div class="setting-control">
+                <label class="switch">
+                  <input type="checkbox" id="setAutoCheckUpdates">
+                  <span class="switch-track" aria-hidden="true"></span>
+                </label>
+              </div>
+            </div>
           </div>
 
           <div class="settings-actions">
@@ -315,10 +345,18 @@
         <label>File</label>
         <div id="filesList" class="files-list"></div>
       </div>
+      <div class="progress-wrap" id="progressWrap" hidden>
+        <div class="progress-track"><div class="progress-bar" id="progressBar"></div></div>
+        <span class="install-progress" id="installProgress"></span>
+      </div>
       <div class="modal-actions">
         <button class="btn btn-primary" id="installBtn">Install</button>
-        <button class="btn" id="openPageBtn">View on GameBanana</button>
-        <span class="install-progress" id="installProgress"></span>
+        <button class="btn btn-danger" id="uninstallBtn" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+          Uninstall</button>
+        <button class="btn" id="openPageBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg>
+          View on GameBanana</button>
       </div>
     </div>
   </div>
