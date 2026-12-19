@@ -24,7 +24,7 @@ let serverInfo = null;
 function iconFile() {
   // electron-builder picks build/icon.* per platform; at runtime we just need
   // one embeddable image for the window/dock.
-  const candidates = ['icon.png', path.join('..', 'assets', 'logo_1024.png')];
+  const candidates = [path.join('..', 'build', 'icon.png'), path.join('..', 'assets', 'logo_1024.png')];
   for (const c of candidates) {
     try {
       const p = path.isAbsolute(c) ? c : path.join(__dirname, c);
@@ -59,6 +59,7 @@ async function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, // renderer never gets raw Node
       nodeIntegration: false,
+      sandbox: true,
       webSecurity: true,
       spellcheck: false,
     },
@@ -68,19 +69,34 @@ async function createWindow() {
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
-    if (!app.isPackaged) mainWindow.webContents.openDevTools({ mode: 'detach' });
+    if (!app.isPackaged && process.env.FUNKFORGE_DEVTOOLS === '1') mainWindow.webContents.openDevTools({ mode: 'detach' });
   });
 
   mainWindow.on('closed', () => { mainWindow = null; });
 
-  // Keep in-app links in the user's real browser.
+  // Keep in-app links in the user's real browser, and only ever open the
+  // few official hosts FunkForge links to.
   mainWindow.webContents.setWindowOpenHandler(({ url: target }) => {
-    if (/^https?:/i.test(target)) { shell.openExternal(target); return { action: 'deny' }; }
-    return { action: 'allow' };
+    if (isAllowedExternal(target)) shell.openExternal(target);
+    return { action: 'deny' };
+  });
+  mainWindow.webContents.on('will-navigate', (event, target) => {
+    if (!target.startsWith(serverInfo.url)) event.preventDefault();
   });
 }
 
 /* ------------------------------------------------------------------ IPC glue */
+
+const EXTERNAL_HOSTS = [
+  'gamebanana.com', 'github.com', 'ninja-muffin24.itch.io',
+];
+function isAllowedExternal(target) {
+  try {
+    const u = new URL(target);
+    return u.protocol === 'https:'
+      && EXTERNAL_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith(`.${h}`));
+  } catch (_) { return false; }
+}
 
 function send(win, channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
@@ -135,7 +151,12 @@ function registerIpc() {
   });
 
   ipcMain.handle('shell:openPath', async (_e, target) => {
-    if (!target) return { ok: false };
+    // Only ever open a folder (the mods folder), never a file/executable
+    // the renderer points at.
+    const fs = require('fs');
+    try {
+      if (!target || !fs.statSync(target).isDirectory()) return { ok: false, error: 'not a folder' };
+    } catch (_) { return { ok: false, error: 'folder not found' }; }
     const err = await shell.openPath(target);
     return { ok: !err, error: err || null };
   });
@@ -147,7 +168,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('app:openExternal', async (_e, target) => {
-    if (!/^https?:/i.test(target || '')) return false;
+    if (!isAllowedExternal(target || '')) return false;
     await shell.openExternal(target);
     return true;
   });
